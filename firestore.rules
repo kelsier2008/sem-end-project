@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// CampusBoard security rules. These run on Google's servers, so they cannot be
+// bypassed by editing the website's JavaScript. The browser code only decides what to
+// show; these rules decide what is allowed.
+//
+//   admins/{uid}      Exists only for administrators. Nobody can write it from the app:
+//                     you create your own document by hand in the Firebase console.
+//   users/{uid}       One profile per person. Only the admin can read everyone's.
+//   userState/{uid}   A person's own read / starred marks. Private to them.
+//   notices/{id}      The shared notice board. Any signed-in, unblocked person can read
+//                     and post; only the author (or the admin) can change or delete.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // A person is blocked when the admin sets blocked = true on their profile.
+    function notBlocked() {
+      return signedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) == false
+      );
+    }
+
+    function validNotice(d) {
+      return d.keys().hasOnly(['title', 'summary', 'body', 'category', 'priority', 'department',
+                               'author', 'publishedAt', 'deadline', 'link', 'authorUid',
+                               'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() >= 3 && d.title.size() <= 120
+        && d.summary is string && d.summary.size() <= 200
+        && d.body is string && d.body.size() <= 5000
+        && d.category in ['Exams', 'Assignments', 'Events', 'Fees']
+        && d.priority in ['normal', 'high']
+        && d.department is string && d.department.size() <= 60
+        && d.author is string && d.author.size() <= 60
+        && d.publishedAt is string && d.createdAt is string && d.updatedAt is string
+        && d.authorUid is string
+        && (d.deadline == null || d.deadline is string)
+        && (d.link == null || (
+              d.link is map
+              && d.link.url is string && d.link.url.size() <= 500 && d.link.url.matches('https?://.+')
+              && d.link.label is string && d.link.label.size() <= 40));
+    }
+
+    // ---- Administrators: readable only by yourself, never writable from the app ----
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+    }
+
+    // ---- Profiles ----
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'blocked', 'createdAt', 'lastLoginAt'])
+        && request.resource.data.blocked == false
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+
+      // A person may refresh their own profile, but can never unblock themselves.
+      allow update: if (isOwner(uid)
+          && request.resource.data.keys().hasOnly(['name', 'email', 'blocked', 'createdAt', 'lastLoginAt'])
+          && request.resource.data.blocked == resource.data.blocked
+          && request.resource.data.createdAt == resource.data.createdAt)
+        || isAdmin();
+
+      allow delete: if false;
+    }
+
+    // ---- Each person's own read / starred marks ----
+    match /userState/{uid} {
+      allow read: if isOwner(uid) && notBlocked();
+      allow write: if isOwner(uid) && notBlocked()
+        && request.resource.data.keys().hasOnly(['read', 'starred']);
+    }
+
+    // ---- The shared notice board ----
+    match /notices/{noticeId} {
+      allow read: if notBlocked();
+
+      allow create: if notBlocked()
+        && validNotice(request.resource.data)
+        && request.resource.data.authorUid == request.auth.uid;
+
+      allow update: if notBlocked()
+        && (resource.data.authorUid == request.auth.uid || isAdmin())
+        && validNotice(request.resource.data)
+        && request.resource.data.authorUid == resource.data.authorUid;
+
+      allow delete: if notBlocked() && (resource.data.authorUid == request.auth.uid || isAdmin());
+    }
+  }
+}

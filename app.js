@@ -253,6 +253,7 @@
   }
 
   function persist(list = state.notices) {
+    if (accountMode()) return; // accounts save each change to the shared database instead
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(list));
       if (storage.issue === 'blocked') storage.issue = null;
@@ -430,17 +431,17 @@
     const soon = upcoming.filter((n) => dayDiff(now, new Date(n.deadline)) <= 2).length;
     const high = state.notices.filter((n) => n.priority === 'high' && !isPast(n, now)).sort(SORTS.deadline).slice(0, 4);
     const latest = [...state.notices].sort(SORTS.newest).slice(0, 5);
-    const mine = state.notices.filter((n) => n.source === 'user').sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).slice(0, 4);
+    const mine = state.notices.filter((n) => (accountMode() ? n.mine : n.source === 'user')).sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).slice(0, 4);
     const next = upcoming[0] ? deadlineInfo(upcoming[0], now) : null;
     const nextHint = !next ? 'Nothing coming up'
       : next.days === 0 ? 'Next one is due today'
         : next.days === 1 ? 'Next one is due tomorrow'
           : `Next one is in ${next.days} days`;
-    const showHint = !hintDismissed() && state.notices.some((n) => n.source === 'sample');
+    const showHint = !accountMode() && !hintDismissed() && state.notices.some((n) => n.source === 'sample');
 
     return `
       <section class="hero" aria-labelledby="hero-title">
-        <p class="hero-date">${esc(longDate(now))}</p>
+        <p class="hero-date">${accountMode() && account.profile ? `Hi ${esc(String(account.profile.name).split(' ')[0])} · ` : ''}${esc(longDate(now))}</p>
         <h1 id="hero-title">Stay updated. Never miss a deadline.</h1>
         <p class="hero-sub">Your campus announcements, all in one place.</p>
         <p class="hero-summary">${icon('bell', 'sm')}<span>${esc(summaryText(c.unread, soon))}</span></p>
@@ -491,7 +492,7 @@
             ${sectionHeader('mine-title', 'Recently added by you')}
             ${mine.length
               ? `<div class="list">${mine.map((n) => noticeRow(n, `${n.category} · ${fmtPosted(n.publishedAt)}`)).join('')}</div>`
-              : emptyState('pencil', 'Nothing added yet', 'Notices you post from this browser appear here.', addButton('secondary'))}
+              : emptyState('pencil', 'Nothing added yet', (accountMode() ? 'Notices you post appear here.' : 'Notices you post from this browser appear here.'), addButton('secondary'))}
           </section>
         </div>
       </div>`;
@@ -597,6 +598,7 @@
   }
 
   function viewSettings() {
+    if (accountMode()) return viewSettingsAccount();
     const theme = currentTheme();
     const total = state.notices.length;
     const mine = state.notices.filter((n) => n.source === 'user').length;
@@ -609,7 +611,7 @@
     const themeBtn = (value, label) => `<button data-action="set-theme" data-value="${value}" aria-pressed="${theme === value}">${label}</button>`;
     const panel = (iconName, title, sub, body) => `
       <section class="panel settings-panel" aria-label="${esc(title)}">
-        <div class="panel-header"><span class="tile" data-tone="${({ contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber' })[iconName] || ''}">${icon(iconName)}</span><div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></div>
+        <div class="panel-header"><span class="tile" data-tone="${PANEL_TONE[iconName] || ''}">${icon(iconName)}</span><div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></div>
         ${body}
       </section>`;
 
@@ -652,6 +654,7 @@
     unread: () => viewFeed('unread'),
     deadlines: viewDeadlines,
     preferences: viewSettings,
+    admin: viewAdmin,
   };
 
   // ===================================================================
@@ -688,6 +691,11 @@
   function render() {
     const focus = captureFocus(els.app);
     els.nav.innerHTML = navHTML(counts());
+    if (accountMode() && account.profile) {
+      const note = document.querySelector('.sidebar .storage-note');
+      const html = storageNoteHTML();
+      if (note && note.dataset.sig !== html) { note.innerHTML = html; note.dataset.sig = html; }
+    }
     els.view.innerHTML = VIEWS[state.route]();
     if (els.search.value !== state.search) els.search.value = state.search;
     document.title = state.route === 'dashboard' ? 'CampusBoard' : `${ROUTES[state.route].label} · CampusBoard`;
@@ -865,7 +873,7 @@
       </div>
       <nav class="nav" aria-label="Main">${navHTML(counts())}</nav>
       ${addButton('primary block')}
-      <div class="storage-note"><strong>Prototype</strong><p>Notices are saved in this browser only and aren’t shared with others.</p></div>`;
+      <div class="storage-note">${storageNoteHTML()}</div>`;
     openModal({ html, variant: 'drawer', label: 'Menu', opener: captureFocus(document.body, opener) });
   }
 
@@ -906,8 +914,8 @@
           <div><dt>Status</dt><dd>${n.read ? 'Read' : 'Unread'}${n.starred ? ' · Starred' : ''}</dd></div>
         </dl>
         <p class="source-note">${icon('info', 'sm')}<span>${mine
-          ? 'You added this notice in this browser. Only you can see it, edit it or delete it.'
-          : 'Sample announcement for this prototype. It is fictional and can’t be edited.'}</span></p>
+          ? (accountMode() ? (n.mine ? 'You posted this notice. Only you and an administrator can edit or delete it.' : 'Posted by someone else. As an administrator, you can edit or delete it.') : 'You added this notice in this browser. Only you can see it, edit it or delete it.')
+          : (accountMode() ? `Shared by ${esc(n.author || 'a classmate')}. Only the person who posted it, or an administrator, can edit it.` : 'Sample announcement for this prototype. It is fictional and can’t be edited.')}</span></p>
       </div>
       <div class="modal-footer">
         <button class="btn secondary" data-action="toggle-star" data-id="${id}" aria-pressed="${n.starred}">${icon('star', 'sm star-fill')}${n.starred ? 'Starred' : 'Star as important'}</button>
@@ -926,6 +934,7 @@
     if (!n.read) {
       n.read = true;
       persist();
+      writeState('read', id, true);
       render();
     }
     const entry = openModal({ html: detailsHTML(n), labelledBy: 'details-title', opener, initialFocus: '[data-action="close-modal"]' });
@@ -949,8 +958,12 @@
       danger: true,
     });
     if (!ok) return;
-    state.notices = state.notices.filter((x) => x.id !== id);
-    persist();
+    if (accountMode()) {
+      CBAccount.removeNotice(id).catch(() => toast('Couldn’t delete that. Check your connection.'));
+    } else {
+      state.notices = state.notices.filter((x) => x.id !== id);
+      persist();
+    }
     render();
     const top = modals[modals.length - 1];
     if (top && top.noticeId === id) closeTop();
@@ -979,7 +992,7 @@
       category: n ? n.category : 'Assignments',
       priority: n ? n.priority : 'normal',
       department: n ? n.department : '',
-      author: n ? n.author : '',
+      author: n ? n.author : (accountMode() && account.profile ? account.profile.name : ''),
       publishDate: toDateInput(n ? new Date(n.publishedAt) : new Date()),
       deadlineDate: dl ? toDateInput(dl) : '',
       deadlineTime: dl ? toTimeInput(dl) : '',
@@ -1005,7 +1018,7 @@
       <div class="modal-header">
         <div class="modal-titles">
           <h2 id="form-title" class="modal-title">${editing ? 'Edit notice' : 'Add a notice'}</h2>
-          <p class="modal-sub">${editing ? 'Update the notice you added. Changes are saved in this browser.' : 'Share an announcement or deadline with your class.'}</p>
+          <p class="modal-sub">${editing ? (accountMode() ? 'Update the notice. Everyone signed in will see the change.' : 'Update the notice you added. Changes are saved in this browser.') : 'Share an announcement or deadline with your class.'}</p>
         </div>
         <button type="button" class="icon-btn sm" data-action="close-modal" aria-label="Close">${icon('x')}</button>
       </div>
@@ -1091,7 +1104,7 @@
       </form>
 
       <div class="modal-footer">
-        <span class="footer-note">${icon('database', 'xs')}Saved only in this browser</span>
+        <span class="footer-note">${icon('database', 'xs')}${accountMode() ? 'Everyone who is signed in will see this' : 'Saved only in this browser'}</span>
         <span class="spacer"></span>
         <button type="button" class="btn secondary" data-action="close-modal">Cancel</button>
         <button type="submit" form="notice-form" class="btn primary">${editing ? 'Save changes' : 'Publish notice'}</button>
@@ -1270,6 +1283,13 @@
         return;
       }
       const saved = buildNotice(values, notice);
+      if (accountMode()) {
+        const authorUid = editing && notice.authorUid ? notice.authorUid : account.user.uid;
+        CBAccount.saveNotice(saved.id, toRemote(saved, authorUid)).catch((err) => toast(err && err.code === 'permission-denied' ? 'You don’t have permission to do that.' : 'Couldn’t save. Check your connection.'));
+        leave();
+        toast(editing ? 'Changes saved' : 'Notice published');
+        return;
+      }
       if (editing) Object.assign(notice, saved);
       else state.notices.unshift(saved);
       persist();
@@ -1294,6 +1314,7 @@
     if (!n) return;
     n.read = !n.read;
     persist();
+    writeState('read', id, n.read);
     renderAll();
     toast(n.read ? 'Marked as read' : 'Marked as unread');
   }
@@ -1303,6 +1324,7 @@
     if (!n) return;
     n.starred = !n.starred;
     persist();
+    writeState('starred', id, n.starred);
     renderAll();
     toast(n.starred ? 'Starred as important' : 'Removed from important');
   }
@@ -1316,6 +1338,7 @@
   }
 
   async function resetData() {
+    if (accountMode()) return;
     const ok = await confirmDialog({
       title: 'Reset to demo data?',
       message: 'This replaces every notice, read status and star with the original samples. Notices you added will be deleted.',
@@ -1372,6 +1395,9 @@
       case 'theme-toggle': setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); break;
       case 'set-theme': setTheme(value); break;
       case 'reset': resetData(); break;
+      case 'sign-out': signOutNow(); break;
+      case 'admin-block': adminBlock(id, value === 'true'); break;
+      case 'admin-seed': adminSeed(); break;
       case 'focus-field': { const el = document.getElementById(value); if (el) el.focus(); break; }
       case 'skip': els.view.focus(); break;
       default: break;
@@ -1409,9 +1435,264 @@
 
   // Keep relative labels ("Due in 2 days") fresh every minute and after midnight.
   function tick() {
+    if (accountMode() && !account.ready) return;
     const active = document.activeElement;
     if (active && active.tagName === 'SELECT' && els.view.contains(active)) return; // don't close an open menu
     renderAll();
+  }
+
+  // ===================================================================
+  // Accounts. Only active once firebase-config.js is filled in; until then the site
+  // runs in demo mode (no sign-in, notices kept in this browser).
+  // ===================================================================
+  const account = { user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {} }, users: [], unsubs: [], gen: 0, ready: false };
+  const PANEL_TONE = { contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber', user: 'blue', shield: 'rose' };
+  const authRoot = () => document.getElementById('auth-root');
+
+  function accountMode() { return !!(window.CBAccount && window.CBAccount.enabled); }
+  const initialOf = (name) => esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
+
+  // While the sign-in screen is up, the app behind it can't be reached or tabbed into.
+  function setAppLocked(locked) {
+    els.app.inert = locked;
+    els.app.setAttribute('aria-hidden', locked ? 'true' : 'false');
+    authRoot().hidden = !locked;
+    document.body.classList.toggle('has-modal', locked);
+  }
+  function showLogin() { setAppLocked(true); CBAccount.mountLogin(authRoot()); }
+  function showLoading(text) { setAppLocked(true); CBAccount.mountMessage(authRoot(), { tone: 'loading', title: text || 'Loading your dashboard…', text: '' }); }
+  function showBlocked() {
+    setAppLocked(true);
+    CBAccount.mountMessage(authRoot(), {
+      tone: 'warn', title: 'Your account is blocked',
+      text: 'An administrator has blocked this account, so you can’t use CampusBoard right now. If you think this is a mistake, contact your administrator.',
+      button: { action: 'out', label: 'Sign out', onClick: signOutNow },
+    });
+  }
+
+  function teardownAccount() {
+    const wasSignedIn = !!account.user;
+    account.unsubs.forEach((u) => { try { u(); } catch (e) { /* already closed */ } });
+    Object.assign(account, { unsubs: [], user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {} }, users: [], ready: false });
+    delete ROUTES.admin;
+    while (modals.length) closeTop({ restore: false });
+    state.notices = [];
+    state.filters = {};
+    state.search = '';
+    state.route = 'dashboard';
+    if (els.search) els.search.value = '';
+    // Wipe the screen too, so nothing from the previous person is left in the page.
+    if (els.view) els.view.innerHTML = '';
+    if (els.nav) els.nav.innerHTML = '';
+    const note = document.querySelector('.sidebar .storage-note');
+    if (note) { note.innerHTML = ''; delete note.dataset.sig; }
+    // Leave an #admin link alone while signing in; only clear it when someone signs out.
+    if (wasSignedIn && location.hash === '#admin') history.replaceState(null, '', location.pathname + location.search + '#dashboard');
+  }
+
+  // Turns the shared notices plus this person's own marks into what the pages draw.
+  function rebuildAccountNotices() {
+    const uid = account.user.uid;
+    state.notices = account.raw.map((r) => {
+      const n = normalize(Object.assign({}, r, { source: 'user' }));
+      if (!n) return null;
+      n.authorUid = r.authorUid;
+      n.mine = r.authorUid === uid;
+      n.canEdit = n.mine || account.admin;
+      n.source = n.canEdit ? 'user' : 'sample';
+      n.read = !!account.us.read[r.id];
+      n.starred = !!account.us.starred[r.id];
+      return n;
+    }).filter(Boolean);
+  }
+
+  function toRemote(n, authorUid) {
+    return {
+      title: n.title, summary: n.summary, body: n.body, category: n.category, priority: n.priority,
+      department: n.department, author: n.author, publishedAt: n.publishedAt, deadline: n.deadline || null,
+      link: n.link || null, authorUid, createdAt: n.createdAt, updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // Read / starred marks belong to the signed-in person only.
+  function writeState(kind, id, value) {
+    if (!accountMode() || !account.user) return;
+    account.us[kind][id] = value;
+    CBAccount.setState(account.user.uid, { [kind]: { [id]: value } }).catch(() => toast('Couldn’t save that. Check your connection.'));
+  }
+
+  function signOutNow() { if (window.CBAccount && CBAccount.enabled) CBAccount.signOut().catch(() => {}); }
+
+  async function handleDbError(err) {
+    if (err && err.code === 'permission-denied' && account.user) {
+      try {
+        const p = await CBAccount.loadProfile(account.user);
+        if (p.blocked) { teardownAccount(); showBlocked(); return; }
+      } catch (e) { /* fall through to the generic message */ }
+    }
+    toast('Something went wrong talking to the server.');
+  }
+
+  async function onAuthChange(user) {
+    const gen = ++account.gen;
+    teardownAccount();
+    if (!user) { showLogin(); return; }
+    showLoading();
+    let profile;
+    let admin;
+    try {
+      profile = await CBAccount.loadProfile(user);
+      if (gen !== account.gen) return;
+      if (profile.blocked) { showBlocked(); return; }
+      admin = await CBAccount.isAdmin(user.uid);
+      if (gen !== account.gen) return;
+    } catch (err) {
+      if (gen !== account.gen) return;
+      CBAccount.mountMessage(authRoot(), {
+        tone: 'warn', title: 'Couldn’t load your account', text: 'Check your connection and try again.',
+        button: { action: 'retry', label: 'Try again', onClick: () => onAuthChange(user) },
+      });
+      return;
+    }
+    account.user = user;
+    account.profile = profile;
+    account.admin = admin;
+    if (admin) ROUTES.admin = { label: 'Admin', icon: 'shield' };
+
+    let gotNotices = false;
+    let gotState = false;
+    const maybeReady = () => {
+      if (gen !== account.gen || !gotNotices || !gotState) return;
+      if (!account.ready) { account.ready = true; setAppLocked(false); state.route = routeFromHash(); }
+      rebuildAccountNotices();
+      renderAll();
+    };
+    const onErr = (e) => { if (gen === account.gen) handleDbError(e); };
+    account.unsubs.push(CBAccount.subscribeNotices((list) => { account.raw = list; gotNotices = true; maybeReady(); }, onErr));
+    account.unsubs.push(CBAccount.subscribeState(user.uid, (s) => { account.us = { read: s.read || {}, starred: s.starred || {} }; gotState = true; maybeReady(); }, onErr));
+    // Firestore doesn't re-check rules for listeners that are already open, so watch this
+    // person's own profile and lock them out the moment an administrator blocks them.
+    account.unsubs.push(CBAccount.subscribeProfile(user.uid, (p) => {
+      if (gen !== account.gen || !p) return;
+      if (p.blocked) { teardownAccount(); showBlocked(); } else account.profile = Object.assign({ uid: user.uid }, p);
+    }, onErr));
+    if (admin) account.unsubs.push(CBAccount.subscribeUsers((list) => { account.users = list; if (account.ready) renderAll(); }, () => {}));
+  }
+
+  function startAccounts() {
+    showLoading('Loading…');
+    CBAccount.load().then(() => CBAccount.onAuth(onAuthChange)).catch(() => {
+      setAppLocked(true);
+      CBAccount.mountMessage(authRoot(), {
+        tone: 'warn', title: 'Can’t reach the sign-in service', text: 'Check your internet connection and try again.',
+        button: { action: 'retry', label: 'Try again', onClick: () => location.reload() },
+      });
+    });
+  }
+
+  // The little account card in the sidebar and the phone menu.
+  function storageNoteHTML() {
+    if (!accountMode() || !account.profile) return '<strong>Prototype</strong><p>Notices are saved in this browser only and aren’t shared with others.</p>';
+    const p = account.profile;
+    return `
+      <div class="user-card"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div></div>
+      ${account.admin ? '<div style="margin-bottom:10px"><span class="pill admin">Administrator</span></div>' : ''}
+      <button type="button" class="btn secondary block" data-action="sign-out">Sign out</button>`;
+  }
+
+  function viewSettingsAccount() {
+    const theme = currentTheme();
+    const p = account.profile || {};
+    const total = state.notices.length;
+    const mine = state.notices.filter((n) => n.mine).length;
+    const starred = state.notices.filter((n) => n.starred).length;
+    const themeBtn = (value, label) => `<button data-action="set-theme" data-value="${value}" aria-pressed="${theme === value}">${label}</button>`;
+    const panel = (iconName, title, sub, body) => `
+      <section class="panel settings-panel" aria-label="${esc(title)}">
+        <div class="panel-header"><span class="tile" data-tone="${PANEL_TONE[iconName] || ''}">${icon(iconName)}</span><div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></div>
+        ${body}
+      </section>`;
+    return `
+      <div class="settings">
+        <div class="page-header"><div><h1>Settings</h1><p>Appearance, your account, and shortcuts.</p></div></div>
+        ${panel('contrast', 'Appearance', 'Choose how CampusBoard looks on this device.',
+          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
+        ${panel('user', 'Your account', 'What you’ve read and starred is saved to your account, and only you can see it.', `
+          <div class="user-card" style="margin:0"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div>${account.admin ? '<span class="pill admin" style="margin-left:auto">Administrator</span>' : ''}</div>
+          <div class="counts">
+            <div><strong>${total}</strong><span>Notices</span></div>
+            <div><strong>${mine}</strong><span>Posted by you</span></div>
+            <div><strong>${starred}</strong><span>Starred by you</span></div>
+          </div>
+          <button type="button" class="btn secondary" style="align-self:flex-start" data-action="sign-out">Sign out</button>`)}
+        ${panel('keyboard', 'Keyboard shortcuts', 'Move faster without the mouse.', `
+          <div class="shortcuts">
+            <div class="shortcut"><kbd class="key">/</kbd>Search notices</div>
+            <div class="shortcut"><kbd class="key">N</kbd>Add a notice</div>
+            <div class="shortcut"><kbd class="key">Esc</kbd>Close a dialog or menu</div>
+          </div>`)}
+      </div>`;
+  }
+
+  function viewAdmin() {
+    const users = [...account.users].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const blocked = users.filter((u) => u.blocked).length;
+    const rows = users.map((u) => {
+      const me = u.id === account.user.uid;
+      const d = new Date(u.createdAt);
+      return `
+        <div class="user-row">
+          <span class="avatar" aria-hidden="true">${initialOf(u.name)}</span>
+          <div class="user-meta"><strong>${esc(u.name)}${me ? ' (you)' : ''}</strong><span>${esc(u.email)}</span></div>
+          <span class="when">${isNaN(d) ? '' : `Joined ${esc(fmtDate(d))}`}</span>
+          ${u.blocked ? '<span class="pill blocked">Blocked</span>' : '<span class="pill ok">Active</span>'}
+          ${me ? '' : `<button type="button" class="btn secondary" data-action="admin-block" data-id="${esc(u.id)}" data-value="${u.blocked ? 'false' : 'true'}">${u.blocked ? 'Unblock' : 'Block'}</button>`}
+        </div>`;
+    }).join('');
+    return `
+      <div class="page-header"><div><h1>Admin panel</h1><p>Manage people and the shared notice board. Only administrators can see this page.</p></div></div>
+      <section class="stats" aria-label="Admin summary">
+        ${statCard('#admin', 'user', users.length, 'People', 'Signed up so far', 'violet')}
+        ${statCard('#admin', 'shield', blocked, 'Blocked', blocked ? 'Can’t use the board' : 'Nobody blocked', 'rose')}
+        ${statCard('#notices', 'inbox', state.notices.length, 'Notices', 'On the shared board', 'indigo')}
+        ${statCard('#deadlines', 'calendarClock', counts().upcoming, 'Upcoming deadlines', 'Across all notices', 'emerald')}
+      </section>
+      <section class="panel" aria-labelledby="people-title">
+        <div style="padding:16px 16px 6px">${sectionHeader('people-title', 'People')}</div>
+        <div class="user-list">${rows || '<p class="widget-empty">No one has signed up yet.</p>'}</div>
+      </section>
+      <section class="panel mine" aria-labelledby="board-title">
+        ${sectionHeader('board-title', 'Notice board')}
+        <p class="admin-note">To remove a notice, open it and choose Delete: administrators can delete any notice. You can also add the 13 fictional sample notices to a new, empty board.</p>
+        <div><button type="button" class="btn secondary" data-action="admin-seed">${icon('database', 'sm')}Add sample notices</button></div>
+      </section>`;
+  }
+
+  async function adminBlock(uid, block) {
+    const u = account.users.find((x) => x.id === uid);
+    if (!u || !account.admin) return;
+    const ok = await confirmDialog({
+      title: block ? `Block ${u.name}?` : `Unblock ${u.name}?`,
+      message: block
+        ? 'They will lose access to the notice board straight away, and can’t read or post notices until you unblock them.'
+        : 'They’ll be able to use CampusBoard again.',
+      confirmLabel: block ? 'Block' : 'Unblock',
+      danger: block,
+    });
+    if (!ok) return;
+    CBAccount.setBlocked(uid, block).then(() => toast(block ? 'Person blocked' : 'Person unblocked')).catch(() => toast('Couldn’t update. Try again.'));
+  }
+
+  async function adminSeed() {
+    if (!account.admin) return;
+    const ok = await confirmDialog({
+      title: 'Add sample notices?',
+      message: 'This puts the 13 fictional sample notices on the shared board for everyone. Running it again just refreshes them.',
+      confirmLabel: 'Add samples',
+    });
+    if (!ok) return;
+    const list = makeSamples().map((n) => ({ id: n.id, data: toRemote(n, account.user.uid) }));
+    CBAccount.seedNotices(list).then(() => toast('Sample notices added')).catch(() => toast('Couldn’t add the samples.'));
   }
 
   // ===================================================================
@@ -1427,7 +1708,7 @@
 
     document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon, el.dataset.iconClass || ''); });
 
-    state.notices = loadNotices();
+    state.notices = accountMode() ? [] : loadNotices();
     state.route = routeFromHash();
 
     // Follow the system theme until the person picks Light or Dark.
@@ -1437,7 +1718,7 @@
       if (mq.addEventListener) mq.addEventListener('change', follow);
     }
 
-    render();
+    if (!accountMode()) render();
 
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKeydown);
@@ -1465,11 +1746,12 @@
     window.addEventListener('hashchange', onRoute);
     // Another tab changed the notices: reload them.
     window.addEventListener('storage', (e) => {
-      if (e.key === STORE_KEY) {
+      if (!accountMode() && e.key === STORE_KEY) {
         state.notices = loadNotices();
         renderAll();
       }
     });
+    if (accountMode()) startAccounts();
     setInterval(tick, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   }

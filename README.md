@@ -15,6 +15,18 @@ Stay updated. Never miss a deadline. CampusBoard puts every campus announcement 
 
 Notices are saved in your browser (localStorage key `campusboard:notices`), so they are not shared with other people or devices. Sample notices are fictional.
 
+## Accounts and admin (optional)
+
+CampusBoard can run with real sign-in: everyone gets their own dashboard (their own read and
+starred notices), notices are shared on one board, and a separate **admin sign-in page**
+(`admin.html`) lets only the owner in to see everyone who signed up and block people.
+
+It uses Firebase (free plan). Until `firebase-config.js` is filled in, the site stays in demo
+mode exactly as before. Follow **[SETUP-ACCOUNTS.md](SETUP-ACCOUNTS.md)** to switch it on.
+
+The rules that keep other people out of the admin area are in `firestore.rules` and run on
+Google's servers, so they can't be bypassed by editing the website in a browser.
+
 ## Files
 
 | File | What it does |
@@ -23,6 +35,11 @@ Notices are saved in your browser (localStorage key `campusboard:notices`), so t
 | `styles.css` | All styling, light and dark colours, tablet and phone layouts |
 | `data.js` | The 13 sample notices, dated relative to today |
 | `app.js` | All app logic: saving, pages, popups, the form and its checks |
+| `account.js` | Sign-in, sign-up, the admin sign-in page, and all database calls (only active with accounts on) |
+| `admin.html` | The admin sign-in page |
+| `firebase-config.js` | Your Firebase settings (empty = demo mode) |
+| `firestore.rules` | Server-side security rules |
+| `SETUP-ACCOUNTS.md` | Step-by-step guide to turn accounts on |
 
 ## Run it
 

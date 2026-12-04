@@ -1,0 +1,390 @@
+/*
+ * CampusBoard accounts: sign-in, sign-up, the admin sign-in page, and every call to the
+ * shared database. app.js talks to Firebase only through window.CBAccount.
+ *
+ * Demo mode: when firebase-config.js has no apiKey, CBAccount.enabled is false and none
+ * of this runs. The site then works exactly as before (no sign-in, notices kept in the
+ * visitor's own browser).
+ *
+ * Testing: on localhost only, add ?emulator=1 to the address to use the Firebase
+ * emulators instead of a real project.
+ */
+(function () {
+  'use strict';
+
+  const FIREBASE_VERSION = '10.14.1';
+  const cfg = window.CAMPUSBOARD_FIREBASE || {};
+  const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const emulator = onLocalhost && new URLSearchParams(location.search).get('emulator') === '1';
+  const enabled = emulator || !!(cfg.apiKey && cfg.projectId);
+
+  const A = { enabled, emulator };
+  window.CBAccount = A;
+  if (!enabled) return;
+
+  let auth = null;
+  let db = null;
+  let pendingName = null; // the name typed on the sign-up form, used for the new profile
+
+  // ===================================================================
+  // Loading the Firebase SDK (only when accounts are switched on)
+  // ===================================================================
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Could not load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  A.load = function () {
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-`;
+    return ['app', 'auth', 'firestore']
+      .map((n) => `${base}${n}-compat.js`)
+      .reduce((p, src) => p.then(() => loadScript(src)), Promise.resolve())
+      .then(() => {
+        const conf = emulator
+          ? { apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-campusboard', appId: 'demo-app' }
+          : cfg;
+        firebase.initializeApp(conf);
+        auth = firebase.auth();
+        db = firebase.firestore();
+        if (emulator) {
+          auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
+          db.useEmulator('127.0.0.1', 8080);
+        }
+      });
+  };
+
+  // ===================================================================
+  // Sign-in calls
+  // ===================================================================
+  A.onAuth = (cb) => auth.onAuthStateChanged(cb);
+  A.signIn = (email, password) => auth.signInWithEmailAndPassword(email, password);
+  A.google = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+  A.reset = (email) => auth.sendPasswordResetEmail(email);
+  A.signOut = () => auth.signOut();
+
+  A.signUp = async function (name, email, password) {
+    pendingName = name;
+    const cred = await auth.createUserWithEmailAndPassword(email, password);
+    try { await cred.user.updateProfile({ displayName: name }); } catch (e) { /* the profile document has the name */ }
+    try { await cred.user.sendEmailVerification(); } catch (e) { /* not essential */ }
+    return cred.user;
+  };
+
+  // The profile document: created on first sign-in, refreshed on later ones.
+  A.loadProfile = async function (user) {
+    const ref = db.doc('users/' + user.uid);
+    const snap = await ref.get();
+    const now = new Date().toISOString();
+    if (!snap.exists) {
+      const fallback = (user.email || 'Student').split('@')[0];
+      const profile = {
+        name: (pendingName || user.displayName || fallback).slice(0, 80),
+        email: user.email || '',
+        blocked: false,
+        createdAt: now,
+        lastLoginAt: now,
+      };
+      await ref.set(profile);
+      pendingName = null;
+      return Object.assign({ uid: user.uid }, profile);
+    }
+    const profile = snap.data();
+    if (!profile.blocked) ref.update({ lastLoginAt: now }).catch(() => {});
+    return Object.assign({ uid: user.uid }, profile);
+  };
+
+  A.isAdmin = async function (uid) {
+    try { return (await db.doc('admins/' + uid).get()).exists; } catch (e) { return false; }
+  };
+
+  // ===================================================================
+  // Shared data
+  // ===================================================================
+  const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  A.subscribeNotices = (cb, err) => db.collection('notices').onSnapshot((s) => cb(docs(s)), err);
+  A.subscribeState = (uid, cb, err) => db.doc('userState/' + uid).onSnapshot((s) => cb(s.exists ? s.data() : {}), err);
+  // Ignores changes this browser has only made locally and the server hasn't confirmed yet.
+  A.subscribeProfile = (uid, cb, err) => db.doc('users/' + uid).onSnapshot((s) => {
+    if (s.metadata.hasPendingWrites) return;
+    cb(s.exists ? s.data() : null);
+  }, err);
+  A.subscribeUsers = (cb, err) => db.collection('users').onSnapshot((s) => cb(docs(s)), err);
+  A.setState = (uid, patch) => db.doc('userState/' + uid).set(patch, { merge: true });
+  A.saveNotice = (id, data) => db.collection('notices').doc(id).set(data);
+  A.removeNotice = (id) => db.collection('notices').doc(id).delete();
+  A.setBlocked = (uid, blocked) => db.doc('users/' + uid).update({ blocked });
+  A.seedNotices = function (list) {
+    const batch = db.batch();
+    list.forEach((n) => batch.set(db.collection('notices').doc(n.id), n.data));
+    return batch.commit();
+  };
+
+  // ===================================================================
+  // Sign-in screens
+  // ===================================================================
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const I = {
+    pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    star: '<path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/>',
+    cal: '<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4M8 2v4M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>',
+    alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+    check: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  };
+  const icon = (name, size = 18) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${I[name]}</svg>`;
+  const GOOGLE = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.4-4.7 7.1l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
+
+  function friendly(e) {
+    const code = (e && e.code) || '';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(code)) return 'That email and password don’t match. Check them and try again.';
+    if (code === 'auth/email-already-in-use') return 'An account with this email already exists. Try signing in instead.';
+    if (code === 'auth/weak-password') return 'Choose a stronger password (at least 8 characters).';
+    if (code === 'auth/invalid-email') return 'Enter a valid email address.';
+    if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a few minutes, or reset your password.';
+    if (code === 'auth/network-request-failed') return 'No connection. Check your internet and try again.';
+    if (code === 'auth/user-disabled') return 'This account has been disabled.';
+    if (code === 'auth/popup-blocked') return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
+    if (code === 'auth/account-exists-with-different-credential') return 'This email is already registered another way. Sign in with your password instead.';
+    if (code === 'auth/operation-not-allowed') return 'This sign-in method isn’t switched on yet. The site owner needs to enable it in Firebase.';
+    return 'Something went wrong. Please try again.';
+  }
+  const isQuiet = (e) => e && /popup-closed-by-user|cancelled-popup-request/.test(e.code || '');
+  A.friendlyError = friendly;
+
+  function brandPanel() {
+    return `
+      <aside class="auth-brand">
+        <div class="auth-logo"><span class="logo-mark">${icon('pin')}</span><span>CampusBoard</span></div>
+        <h1>Stay updated.<br>Never miss a deadline.</h1>
+        <p>Every class announcement and deadline, in one place.</p>
+        <ul>
+          <li>${icon('bell')}<span>Your own unread list. What you read stays yours.</span></li>
+          <li>${icon('star')}<span>Star the notices that matter to you.</span></li>
+          <li>${icon('cal')}<span>See what’s due today, this week, and later.</span></li>
+        </ul>
+      </aside>`;
+  }
+
+  // The password box with a show / hide button.
+  function passwordField(id, label, autocomplete, hint) {
+    return `
+      <div class="field">
+        <div class="label-row"><label for="${id}">${label}</label></div>
+        <div class="pw-wrap">
+          <input class="input" id="${id}" name="${id}" type="password" autocomplete="${autocomplete}" required ${hint ? `aria-describedby="${id}-hint"` : ''}>
+          <button type="button" class="pw-toggle" data-auth="toggle-pw" data-target="${id}" aria-label="Show password" aria-pressed="false">${icon('eye', 18)}</button>
+        </div>
+        ${hint ? `<p class="field-hint" id="${id}-hint">${hint}</p>` : ''}
+      </div>`;
+  }
+
+  /*
+   * Sign-in / sign-up / reset-password card.
+   * opts.admin: show the administrator version (no sign-up, restricted wording).
+   */
+  A.mountLogin = function (root, opts = {}) {
+    const admin = !!opts.admin;
+    let view = 'in'; // 'in' | 'up' | 'reset'
+    let busy = false;
+
+    function copy() {
+      if (admin) return { title: 'Administrator sign-in', sub: 'Restricted area. Only the project owner can sign in here.' };
+      if (view === 'up') return { title: 'Create your account', sub: 'It takes a minute. You’ll get your own dashboard.' };
+      if (view === 'reset') return { title: 'Reset your password', sub: 'Enter your email and we’ll send you a link to choose a new one.' };
+      return { title: 'Welcome back', sub: 'Sign in to see your dashboard.' };
+    }
+
+    function formHTML() {
+      if (view === 'reset') {
+        return `
+          <div class="field">
+            <div class="label-row"><label for="a-email">Email</label></div>
+            <input class="input" id="a-email" name="email" type="email" autocomplete="email" inputmode="email" required>
+          </div>
+          <button class="btn primary block" type="submit" data-busy-label="Sending…">Send reset link</button>
+          <button type="button" class="link-btn auth-back" data-auth="view" data-view="in">Back to sign in</button>`;
+      }
+      const up = view === 'up';
+      return `
+        ${up ? `
+        <div class="field">
+          <div class="label-row"><label for="a-name">Full name</label></div>
+          <input class="input" id="a-name" name="name" type="text" autocomplete="name" maxlength="80" required>
+        </div>` : ''}
+        <div class="field">
+          <div class="label-row"><label for="a-email">Email</label></div>
+          <input class="input" id="a-email" name="email" type="email" autocomplete="${up ? 'email' : 'username'}" inputmode="email" required>
+        </div>
+        ${passwordField('a-password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters.' : '')}
+        ${up ? '' : '<div class="auth-row"><span class="spacer"></span><button type="button" class="link-btn" data-auth="view" data-view="reset">Forgot password?</button></div>'}
+        <button class="btn primary block" type="submit" data-busy-label="${up ? 'Creating account…' : 'Signing in…'}">${up ? 'Create account' : 'Sign in'}</button>`;
+    }
+
+    function render() {
+      const c = copy();
+      root.innerHTML = `
+        <div class="auth-shell${admin ? ' is-admin' : ''}">
+          ${admin ? '' : brandPanel()}
+          <main class="auth-main">
+            <div class="auth-card">
+              ${admin ? `<div class="auth-lock">${icon('lock', 26)}</div>` : `
+              <div class="auth-tabs" role="tablist" aria-label="Account">
+                <button type="button" role="tab" data-auth="view" data-view="in" aria-selected="${view !== 'up'}">Sign in</button>
+                <button type="button" role="tab" data-auth="view" data-view="up" aria-selected="${view === 'up'}">Create account</button>
+              </div>`}
+              <h2 id="auth-title" class="auth-title">${c.title}</h2>
+              <p class="auth-sub">${c.sub}</p>
+              <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
+              <form id="auth-form" novalidate aria-labelledby="auth-title">${formHTML()}</form>
+              ${view === 'reset' ? '' : `
+              <div class="auth-or"><span>or</span></div>
+              <button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>`}
+              ${admin ? '<p class="auth-foot"><a href="./">← Back to CampusBoard</a></p>'
+                : '<p class="auth-foot">Are you the administrator? <a href="admin.html' + esc(location.search) + '">Admin sign-in</a></p>'}
+            </div>
+          </main>
+        </div>`;
+      const first = root.querySelector('#a-name') || root.querySelector('#a-email');
+      if (first && !opts.noFocus) first.focus({ preventScroll: true });
+    }
+
+    function alertBox(msg, kind) {
+      const box = root.querySelector('#auth-alert');
+      if (!box) return;
+      box.className = 'auth-alert' + (kind === 'ok' ? ' ok' : '');
+      box.hidden = !msg;
+      box.textContent = msg || '';
+    }
+
+    function setBusy(on) {
+      busy = on;
+      root.querySelectorAll('button, input').forEach((el) => { el.disabled = on; });
+      const submit = root.querySelector('#auth-form button[type="submit"]');
+      if (submit) {
+        if (on) { submit.dataset.label = submit.textContent; submit.textContent = submit.dataset.busyLabel || 'Please wait…'; }
+        else if (submit.dataset.label) submit.textContent = submit.dataset.label;
+      }
+    }
+
+    async function submit(e) {
+      e.preventDefault();
+      if (busy) return;
+      const f = e.target;
+      const val = (n) => (f.elements[n] ? f.elements[n].value.trim() : '');
+      const email = val('email');
+      const password = f.elements['a-password'] ? f.elements['a-password'].value : '';
+      alertBox('');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alertBox('Enter a valid email address.'); f.elements.email.focus(); return; }
+      if (view === 'up') {
+        if (val('name').length < 2) { alertBox('Enter your full name.'); f.elements.name.focus(); return; }
+        if (password.length < 8) { alertBox('Your password needs at least 8 characters.'); f.elements['a-password'].focus(); return; }
+      } else if (view === 'in' && !password) { alertBox('Enter your password.'); f.elements['a-password'].focus(); return; }
+
+      setBusy(true);
+      try {
+        if (view === 'reset') {
+          try { await A.reset(email); } catch (err) { if (!/user-not-found/.test(err.code || '')) throw err; }
+          setBusy(false);
+          alertBox(`If an account exists for ${email}, a reset link is on its way. Check your inbox.`, 'ok');
+          return;
+        }
+        if (view === 'up') await A.signUp(val('name'), email, password);
+        else await A.signIn(email, password);
+        // The page reacts to the signed-in user; nothing more to do here.
+      } catch (err) {
+        setBusy(false);
+        alertBox(friendly(err));
+        const pw = root.querySelector('#a-password');
+        if (pw && view === 'in') { pw.value = ''; pw.focus(); }
+      }
+    }
+
+    root.onclick = async function (e) {
+      const t = e.target.closest('[data-auth]');
+      if (!t || busy) return;
+      const act = t.dataset.auth;
+      if (act === 'view') { view = t.dataset.view; render(); }
+      else if (act === 'toggle-pw') {
+        const input = root.querySelector('#' + t.dataset.target);
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        t.setAttribute('aria-pressed', String(show));
+        t.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        t.innerHTML = icon(show ? 'eyeOff' : 'eye', 18);
+      } else if (act === 'google') {
+        alertBox('');
+        setBusy(true);
+        try { await A.google(); } catch (err) { setBusy(false); if (!isQuiet(err)) alertBox(friendly(err)); }
+      }
+    };
+    root.onsubmit = submit;
+    render();
+  };
+
+  // A plain message card (loading, blocked, not allowed, offline).
+  A.mountMessage = function (root, { tone = 'info', title, text, extra = '', button = null }) {
+    root.innerHTML = `
+      <div class="auth-shell is-admin">
+        <main class="auth-main">
+          <div class="auth-card auth-message ${tone}">
+            <div class="auth-lock ${tone}">${icon(tone === 'ok' ? 'check' : tone === 'loading' ? 'pin' : 'alert', 26)}</div>
+            <h2 class="auth-title">${esc(title)}</h2>
+            <p class="auth-sub">${esc(text || '')}</p>
+            ${extra}
+            ${button ? `<button type="button" class="btn secondary block" data-msg="${esc(button.action)}">${esc(button.label)}</button>` : ''}
+          </div>
+        </main>
+      </div>`;
+    root.onclick = (e) => {
+      const b = e.target.closest('[data-msg]');
+      if (b && button && b.dataset.msg === button.action) button.onClick();
+    };
+    root.onsubmit = null;
+  };
+
+  // ===================================================================
+  // The administrator sign-in page (admin.html)
+  // ===================================================================
+  A.runAdminPage = function (root) {
+    let gen = 0;
+    root.hidden = false;
+    A.mountMessage(root, { tone: 'loading', title: 'Loading…', text: '' });
+    A.load().then(() => {
+      A.onAuth(async (user) => {
+        const mine = ++gen;
+        if (!user) { A.mountLogin(root, { admin: true }); return; }
+        A.mountMessage(root, { tone: 'loading', title: 'Checking your access…', text: '' });
+        const ok = await A.isAdmin(user.uid);
+        if (mine !== gen) return;
+        if (ok) {
+          location.replace('./' + location.search + '#admin');
+          return;
+        }
+        A.mountMessage(root, {
+          tone: 'warn',
+          title: 'This account isn’t an administrator',
+          text: `You’re signed in as ${user.email || 'this account'}, but it doesn’t have admin access.`,
+          extra: `
+            <div class="auth-uid">
+              <span>Your account ID</span>
+              <code id="uid-code">${esc(user.uid)}</code>
+            </div>
+            <p class="auth-help">Setting this site up yourself? In the Firebase console, open Firestore Database, create a collection called <code>admins</code>, and add a document whose ID is the account ID above. Then sign in again.</p>`,
+          button: { action: 'out', label: 'Sign out', onClick: () => A.signOut() },
+        });
+      });
+    }).catch(() => {
+      A.mountMessage(root, { tone: 'warn', title: 'Can’t reach the sign-in service', text: 'Check your internet connection and reload the page.' });
+    });
+  };
+})();
