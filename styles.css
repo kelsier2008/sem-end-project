@@ -852,6 +852,9 @@ span.chip[data-cat] { background: var(--c-soft); border-color: transparent; colo
 .auth-or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--text-3); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--border-soft); }
 .auth-google { height: 44px; gap: 10px; }
+.auth-guest { display: block; margin: 14px auto 0; font-size: 13px; color: var(--brand-ink); }
+.auth-demo { margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); font-size: 13px; line-height: 1.45; }
+body:not(.app-ready) .app { visibility: hidden; }
 .auth-foot { margin-top: 18px; text-align: center; font-size: 13px; color: var(--text-3); }
 .auth-foot a { color: var(--brand-ink); font-weight: 600; }
 .auth-foot a:hover { text-decoration: underline; }

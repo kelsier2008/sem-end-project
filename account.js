@@ -18,9 +18,11 @@
   const emulator = onLocalhost && new URLSearchParams(location.search).get('emulator') === '1';
   const enabled = emulator || !!(cfg.apiKey && cfg.projectId);
 
-  const A = { enabled, emulator };
+  const opts = window.CAMPUSBOARD_OPTIONS || {};
+  // By default a sign-in lasts only until the tab or browser is closed, so the login
+  // page appears every time the app is opened. Set staySignedIn in firebase-config.js to change that.
+  const A = { enabled, emulator, staySignedIn: !!opts.staySignedIn };
   window.CBAccount = A;
-  if (!enabled) return;
 
   let auth = null;
   let db = null;
@@ -55,6 +57,8 @@
           auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
           db.useEmulator('127.0.0.1', 8080);
         }
+        const P = firebase.auth.Auth.Persistence;
+        return auth.setPersistence(A.staySignedIn ? P.LOCAL : P.SESSION);
       });
   };
 
@@ -194,6 +198,7 @@
    */
   A.mountLogin = function (root, opts = {}) {
     const admin = !!opts.admin;
+    const demo = !!opts.demo; // demo mode: no real accounts yet, so nothing is checked
     let view = 'in'; // 'in' | 'up' | 'reset'
     let busy = false;
 
@@ -244,11 +249,13 @@
               </div>`}
               <h2 id="auth-title" class="auth-title">${c.title}</h2>
               <p class="auth-sub">${c.sub}</p>
+              ${demo ? '<div class="auth-demo"><strong>Demo mode.</strong> Real accounts aren’t connected yet, so any email and password will let you in. Nothing you enter is checked or sent anywhere.</div>' : ''}
               <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
               <form id="auth-form" novalidate aria-labelledby="auth-title">${formHTML()}</form>
               ${view === 'reset' ? '' : `
               <div class="auth-or"><span>or</span></div>
-              <button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>`}
+              <button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>
+              ${demo ? '<button type="button" class="link-btn auth-guest" data-auth="guest">Continue as guest</button>' : ''}`}
               ${admin ? '<p class="auth-foot"><a href="./">← Back to CampusBoard</a></p>'
                 : '<p class="auth-foot">Are you the administrator? <a href="admin.html' + esc(location.search) + '">Admin sign-in</a></p>'}
             </div>
@@ -290,6 +297,12 @@
         if (password.length < 8) { alertBox('Your password needs at least 8 characters.'); f.elements['a-password'].focus(); return; }
       } else if (view === 'in' && !password) { alertBox('Enter your password.'); f.elements['a-password'].focus(); return; }
 
+      if (demo) {
+        if (view === 'reset') { alertBox('Password reset needs a Firebase project, so it isn’t available in demo mode.'); return; }
+        opts.onDemo({ name: val('name') || email.split('@')[0], email });
+        return;
+      }
+
       setBusy(true);
       try {
         if (view === 'reset') {
@@ -321,7 +334,10 @@
         t.setAttribute('aria-pressed', String(show));
         t.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
         t.innerHTML = icon(show ? 'eyeOff' : 'eye', 18);
+      } else if (act === 'guest') {
+        opts.onDemo({ name: 'Guest', email: '' });
       } else if (act === 'google') {
+        if (demo) { alertBox('Google sign-in needs a Firebase project. For now, use any email and password, or continue as a guest.'); return; }
         alertBox('');
         setBusy(true);
         try { await A.google(); } catch (err) { setBusy(false); if (!isQuiet(err)) alertBox(friendly(err)); }

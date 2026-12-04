@@ -21,8 +21,9 @@ CampusBoard can run with real sign-in: everyone gets their own dashboard (their 
 starred notices), notices are shared on one board, and a separate **admin sign-in page**
 (`admin.html`) lets only the owner in to see everyone who signed up and block people.
 
-It uses Firebase (free plan). Until `firebase-config.js` is filled in, the site stays in demo
-mode exactly as before. Follow **[SETUP-ACCOUNTS.md](SETUP-ACCOUNTS.md)** to switch it on.
+It uses Firebase (free plan). The login page is shown first every time the app is opened (a sign-in lasts only until the
+tab is closed). Until `firebase-config.js` is filled in, the login is a labelled demo login that
+lets anyone in, and notices stay in each visitor's own browser. Follow **[SETUP-ACCOUNTS.md](SETUP-ACCOUNTS.md)** to switch it on.
 
 The rules that keep other people out of the admin area are in `firestore.rules` and run on
 Google's servers, so they can't be bypassed by editing the website in a browser.

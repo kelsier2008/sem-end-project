@@ -5,6 +5,16 @@ in each visitor's own browser. Nothing here breaks the live site while you set i
 
 Everything below is free (Firebase's Spark plan, no card needed). It takes about 15 minutes.
 
+## When the login page appears
+
+- **Every time the app is opened.** A sign-in lasts only as long as the browser tab. Close the tab
+  or the browser, open the app again, and the login page is shown first. (Refreshing the same
+  tab keeps you signed in, so the admin page can hand you over to the app.)
+- **Before Firebase is set up**, the same login page is shown as a clearly labelled **demo login**:
+  any email and password (or "Continue as guest") lets you in, and nothing is checked. It is only
+  there so you can see and test the flow. It is **not** security.
+- To keep people signed in between visits instead, set `staySignedIn: true` in `firebase-config.js`.
+
 ## What you get
 
 | Page | Who can open it |
@@ -59,6 +69,19 @@ deliberately no button for this in the app.
 ## 7. Add the sample notices (optional)
 
 In the Admin panel, click **Add sample notices** to fill the empty board with the 13 fictional notices.
+
+## Publishing on Vercel (or Netlify, GitHub Pages)
+
+CampusBoard is a plain static site, so any static host works, and the login behaves the same.
+
+1. **Vercel**: *Add New → Project* → import this GitHub repository.
+2. Framework preset **Other**. Leave the build command and output directory empty. Deploy.
+3. Copy your site's address (for example `campusboard.vercel.app`).
+4. In Firebase: **Authentication → Settings → Authorized domains → Add domain**, and add that address.
+   Without this step, Google sign-in is blocked on the new domain. Email and password still work.
+5. Add each extra address you use (a custom domain, preview addresses) the same way.
+
+Nothing secret goes into Vercel: the values in `firebase-config.js` are public identifiers.
 
 ## Testing it yourself without a Firebase project
 

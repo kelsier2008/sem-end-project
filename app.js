@@ -441,7 +441,7 @@
 
     return `
       <section class="hero" aria-labelledby="hero-title">
-        <p class="hero-date">${accountMode() && account.profile ? `Hi ${esc(String(account.profile.name).split(' ')[0])} · ` : ''}${esc(longDate(now))}</p>
+        <p class="hero-date">${person() ? `Hi ${esc(String(person().name).split(' ')[0])} · ` : ''}${esc(longDate(now))}</p>
         <h1 id="hero-title">Stay updated. Never miss a deadline.</h1>
         <p class="hero-sub">Your campus announcements, all in one place.</p>
         <p class="hero-summary">${icon('bell', 'sm')}<span>${esc(summaryText(c.unread, soon))}</span></p>
@@ -691,7 +691,7 @@
   function render() {
     const focus = captureFocus(els.app);
     els.nav.innerHTML = navHTML(counts());
-    if (accountMode() && account.profile) {
+    if (person()) {
       const note = document.querySelector('.sidebar .storage-note');
       const html = storageNoteHTML();
       if (note && note.dataset.sig !== html) { note.innerHTML = html; note.dataset.sig = html; }
@@ -1435,7 +1435,7 @@
 
   // Keep relative labels ("Due in 2 days") fresh every minute and after midnight.
   function tick() {
-    if (accountMode() && !account.ready) return;
+    if (accountMode() ? !account.ready : !demo.user) return;
     const active = document.activeElement;
     if (active && active.tagName === 'SELECT' && els.view.contains(active)) return; // don't close an open menu
     renderAll();
@@ -1456,7 +1456,9 @@
   function setAppLocked(locked) {
     els.app.inert = locked;
     els.app.setAttribute('aria-hidden', locked ? 'true' : 'false');
+    document.body.classList.toggle('app-ready', !locked);
     authRoot().hidden = !locked;
+    if (!locked) authRoot().innerHTML = ''; // don't leave typed emails or passwords in the page
     document.body.classList.toggle('has-modal', locked);
   }
   function showLogin() { setAppLocked(true); CBAccount.mountLogin(authRoot()); }
@@ -1521,7 +1523,11 @@
     CBAccount.setState(account.user.uid, { [kind]: { [id]: value } }).catch(() => toast('Couldn’t save that. Check your connection.'));
   }
 
-  function signOutNow() { if (window.CBAccount && CBAccount.enabled) CBAccount.signOut().catch(() => {}); }
+  function signOutNow() {
+    if (accountMode()) { CBAccount.signOut().catch(() => {}); return; }
+    clearDemoUser();
+    showDemoLogin();
+  }
 
   async function handleDbError(err) {
     if (err && err.code === 'permission-denied' && account.user) {
@@ -1590,13 +1596,60 @@
     });
   }
 
+  // ---- Demo mode: the same login page, but nothing is checked (no Firebase yet) ----
+  const demo = { user: null };
+  const DEMO_KEY = 'campusboard:demo-user';
+  const demoStore = () => { try { return CBAccount.staySignedIn ? localStorage : sessionStorage; } catch (e) { return null; } };
+  function getDemoUser() {
+    try { const u = JSON.parse(demoStore().getItem(DEMO_KEY) || 'null'); return u && u.name ? u : null; } catch (e) { return null; }
+  }
+  function setDemoUser(u) { try { demoStore().setItem(DEMO_KEY, JSON.stringify(u)); } catch (e) { /* storage blocked: they'll just sign in again */ } }
+  function clearDemoUser() { try { demoStore().removeItem(DEMO_KEY); } catch (e) { /* nothing to clear */ } }
+  const person = () => (accountMode() ? account.profile : demo.user);
+
+  // Empties the page so nothing from the previous person is left behind.
+  function wipeScreen() {
+    while (modals.length) closeTop({ restore: false });
+    state.notices = [];
+    state.filters = {};
+    state.search = '';
+    state.route = 'dashboard';
+    if (els.search) els.search.value = '';
+    if (els.view) els.view.innerHTML = '';
+    if (els.nav) els.nav.innerHTML = '';
+    const note = document.querySelector('.sidebar .storage-note');
+    if (note) { note.innerHTML = ''; delete note.dataset.sig; }
+  }
+
+  function showDemoLogin() {
+    demo.user = null;
+    wipeScreen();
+    setAppLocked(true);
+    CBAccount.mountLogin(authRoot(), { demo: true, onDemo: (u) => { setDemoUser(u); enterDemo(u); } });
+  }
+
+  function enterDemo(u) {
+    demo.user = u;
+    state.notices = loadNotices();
+    state.route = routeFromHash();
+    setAppLocked(false);
+    render();
+    els.view.focus({ preventScroll: true });
+  }
+
+  function startDemoGate() {
+    const u = getDemoUser();
+    if (u) enterDemo(u); else showDemoLogin();
+  }
+
   // The little account card in the sidebar and the phone menu.
   function storageNoteHTML() {
-    if (!accountMode() || !account.profile) return '<strong>Prototype</strong><p>Notices are saved in this browser only and aren’t shared with others.</p>';
-    const p = account.profile;
+    const p = person();
+    if (!p) return '<strong>Prototype</strong><p>Notices are saved in this browser only and aren’t shared with others.</p>';
+    const isDemo = !accountMode();
     return `
-      <div class="user-card"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div></div>
-      ${account.admin ? '<div style="margin-bottom:10px"><span class="pill admin">Administrator</span></div>' : ''}
+      <div class="user-card"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email || 'Guest session')}</span></div></div>
+      ${isDemo ? '<div style="margin-bottom:10px"><span class="pill ok">Demo mode</span></div>' : account.admin ? '<div style="margin-bottom:10px"><span class="pill admin">Administrator</span></div>' : ''}
       <button type="button" class="btn secondary block" data-action="sign-out">Sign out</button>`;
   }
 
@@ -1708,7 +1761,7 @@
 
     document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon, el.dataset.iconClass || ''); });
 
-    state.notices = accountMode() ? [] : loadNotices();
+    state.notices = [];
     state.route = routeFromHash();
 
     // Follow the system theme until the person picks Light or Dark.
@@ -1717,8 +1770,6 @@
       const follow = (e) => { if (!savedTheme()) setTheme(e.matches ? 'dark' : 'light', false); };
       if (mq.addEventListener) mq.addEventListener('change', follow);
     }
-
-    if (!accountMode()) render();
 
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKeydown);
@@ -1746,12 +1797,12 @@
     window.addEventListener('hashchange', onRoute);
     // Another tab changed the notices: reload them.
     window.addEventListener('storage', (e) => {
-      if (!accountMode() && e.key === STORE_KEY) {
+      if (!accountMode() && demo.user && e.key === STORE_KEY) {
         state.notices = loadNotices();
         renderAll();
       }
     });
-    if (accountMode()) startAccounts();
+    if (accountMode()) startAccounts(); else startDemoGate();
     setInterval(tick, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   }
