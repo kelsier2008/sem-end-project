@@ -1550,7 +1550,7 @@
       profile = await CBAccount.loadProfile(user);
       if (gen !== account.gen) return;
       if (profile.blocked) { showBlocked(); return; }
-      admin = await CBAccount.isAdmin(user.uid);
+      admin = await CBAccount.isAdmin(user);
       if (gen !== account.gen) return;
     } catch (err) {
       if (gen !== account.gen) return;

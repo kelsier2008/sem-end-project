@@ -24,9 +24,10 @@ Everything below is free (Firebase's Spark plan, no card needed). It takes about
 | `#admin` panel inside the app | Administrators only. Lists everyone who signed up and lets you block or unblock them. |
 
 **Why "only you" is really only you:** the check happens in `firestore.rules`, which runs on
-Google's servers. Editing the website's code in a browser can't get around it. The
-administrator list is not in this repo at all: it is one document you create by hand
-in the Firebase console, so your email is never published on GitHub.
+Google's servers. Editing the website's code in a browser can't get around it. The owner's
+email is listed in `firestore.rules`, which is a public file on GitHub. That is safe, because the
+email alone gives no access: Google must also have verified it. Extra administrators can be added
+by hand in the Firebase console without touching the code.
 
 ## 1. Create the Firebase project
 
@@ -56,15 +57,26 @@ in the Firebase console, so your email is never published on GitHub.
    These are identifiers, not secrets, so it is fine that the file is public.
 3. Commit and push. The live site now shows the sign-in page.
 
-## 6. Make yourself the administrator
+## 6. Sign in as the administrator
 
-1. Open `https://kelsier2008.github.io/sem-end-project/admin.html` and sign in with Google (or create an account on the main page first and use that email and password).
-2. You will see **"This account isn't an administrator"** and your **account ID**. Copy the ID.
-3. In Firebase: **Firestore → Start collection** → name it exactly `admins` → **Document ID**: paste your account ID → add any one field (for example `role` = `owner`) → **Save**.
-4. Sign in again on `admin.html`. You are taken to the Admin panel.
+**The owner is already set up.** `firestore.rules` lists `neev.rambhia20may2008@gmail.com` as the
+administrator, so there is nothing to create by hand:
 
-To add or remove an administrator later, add or delete a document in `admins`. There is
-deliberately no button for this in the app.
+1. Open `https://kelsier2008.github.io/sem-end-project/admin.html`.
+2. Click **Continue with Google** and choose that Gmail account. You land in the Admin panel.
+
+Why this is safe: the server only accepts the email when **Google has verified it**. If someone
+signs up with email and password using your address, it stays unverified (they can't read your
+inbox) and they are refused. A look-alike address such as `…@gmail.com.evil.com` doesn't match either.
+
+If you sign up with email and password instead of Google, click the verification link in the
+email first, then sign in again.
+
+**To change the owner or add another administrator**
+
+- Change the email in `adminEmails()` inside `firestore.rules` and publish the rules again, or
+- add a document to a collection called `admins` in the Firebase console, named after that person's
+  account ID (shown on `admin.html` when they sign in and aren't an admin yet).
 
 ## 7. Add the sample notices (optional)
 

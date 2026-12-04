@@ -102,8 +102,27 @@
     return Object.assign({ uid: user.uid }, profile);
   };
 
-  A.isAdmin = async function (uid) {
-    try { return (await db.doc('admins/' + uid).get()).exists; } catch (e) { return false; }
+  // Asks the server, so the security rules stay the single source of truth: an administrator
+  // can list everyone's profiles, nobody else can. Also accepts an account listed in admins.
+  A.isAdmin = async function (user) {
+    const probe = async () => { try { await db.collection('users').limit(1).get(); return true; } catch (e) { return false; } };
+    try { if ((await db.doc('admins/' + user.uid).get()).exists) return true; } catch (e) { /* not listed */ }
+    if (await probe()) return true;
+    // Just verified your email? The sign-in token can be older than the verification, and the
+    // server only trusts what the token says. Refresh it once (only when the token says
+    // "unverified"), reconnect so Firestore sends the new one, and ask again.
+    try {
+      const claims = (await user.getIdTokenResult()).claims;
+      if (claims.email_verified !== true) {
+        await user.reload();
+        if (auth.currentUser && auth.currentUser.emailVerified) {
+          await auth.currentUser.getIdToken(true);
+          try { await db.disableNetwork(); await db.enableNetwork(); } catch (e) { /* retry anyway */ }
+          return await probe();
+        }
+      }
+    } catch (e) { /* stay a normal user */ }
+    return false;
   };
 
   // ===================================================================
@@ -380,7 +399,7 @@
         const mine = ++gen;
         if (!user) { A.mountLogin(root, { admin: true }); return; }
         A.mountMessage(root, { tone: 'loading', title: 'Checking your access…', text: '' });
-        const ok = await A.isAdmin(user.uid);
+        const ok = await A.isAdmin(user);
         if (mine !== gen) return;
         if (ok) {
           location.replace('./' + location.search + '#admin');

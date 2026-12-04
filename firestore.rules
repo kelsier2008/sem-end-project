@@ -4,8 +4,9 @@ rules_version = '2';
 // bypassed by editing the website's JavaScript. The browser code only decides what to
 // show; these rules decide what is allowed.
 //
-//   admins/{uid}      Exists only for administrators. Nobody can write it from the app:
-//                     you create your own document by hand in the Firebase console.
+//   admins/{uid}      Extra administrators. Nobody can write it from the app: you create
+//                     the document by hand in the Firebase console. (The owner is also an
+//                     administrator through the verified email listed in adminEmails().)
 //   users/{uid}       One profile per person. Only the admin can read everyone's.
 //   userState/{uid}   A person's own read / starred marks. Private to them.
 //   notices/{id}      The shared notice board. Any signed-in, unblocked person can read
@@ -22,8 +23,21 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    // An administrator is either:
+    //   1. someone listed in the admins collection (a document named after their account ID), or
+    //   2. someone signed in with an email listed here AND verified by Google. A password sign-up
+    //      with the same address stays unverified, so nobody can pretend to be the owner.
+    // To change the owner, edit the email below and publish the rules again.
+    function adminEmails() {
+      return ['neev.rambhia20may2008@gmail.com'];
+    }
+
     function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return signedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '').lower() in adminEmails())
+      );
     }
 
     // A person is blocked when the admin sets blocked = true on their profile.
