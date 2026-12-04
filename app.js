@@ -327,16 +327,16 @@
   function deadlinePill(n, { strong = false, iconName = 'clock' } = {}) {
     const dl = deadlineInfo(n);
     if (!dl) return '';
-    const cls = ['deadline-pill', strong ? 'strong' : '', dl.past ? 'is-past' : '', !dl.past && dl.days === 0 ? 'is-today' : ''].join(' ');
+    const cls = ['deadline-pill', strong ? 'strong' : '', dl.past ? 'is-past' : '', !dl.past && dl.days === 0 ? 'is-today' : '', !dl.past && dl.days === 1 ? 'is-soon' : ''].join(' ');
     return `<div class="${cls}">${icon(iconName, 'xs')}<span>${esc(dl.rel)} · ${esc(fmtDateTime(dl.date))}</span></div>`;
   }
 
   function noticeCard(n) {
     const id = esc(n.id);
     return `
-      <article class="notice-card">
+      <article class="notice-card" data-cat="${esc(n.category)}">
         <div class="badges">
-          <span class="cat-badge">${esc(n.category)}</span>
+          <span class="cat-badge" data-cat="${esc(n.category)}">${esc(n.category)}</span>
           ${n.priority === 'high' ? '<span class="urgent">Urgent</span>' : ''}
           ${n.read ? '' : '<span class="unread-label"><span class="dot"></span>Unread</span>'}
           ${starButton(n)}
@@ -362,7 +362,7 @@
   function noticeRow(n, meta) {
     return `
       <button class="row" data-action="open" data-id="${esc(n.id)}">
-        <span class="tile">${icon(CATEGORY_ICON[n.category], 'sm')}</span>
+        <span class="tile" data-cat="${esc(n.category)}">${icon(CATEGORY_ICON[n.category], 'sm')}</span>
         <span class="row-text"><span class="row-title">${esc(n.title)}</span><span class="row-meta">${esc(meta)}</span></span>
         ${n.read ? '' : '<span class="unread-dot" aria-hidden="true"></span><span class="sr-only">Unread</span>'}
       </button>`;
@@ -373,10 +373,10 @@
     const d = dl.date;
     const meta = `${dl.rel} · ${fmtTime(d)}${withCategory ? ` · ${n.category}` : ''}`;
     return `
-      <button class="row dl${dl.past ? ' is-past' : ''}" data-action="open" data-id="${esc(n.id)}">
+      <button class="row dl${dl.past ? ' is-past' : ''}" data-cat="${esc(n.category)}" data-action="open" data-id="${esc(n.id)}">
         <span class="date-tile" aria-hidden="true"><span class="m">${MONTHS[d.getMonth()].toUpperCase()}</span><span class="d">${d.getDate()}</span></span>
         <span class="row-text"><span class="row-title">${esc(n.title)}</span><span class="row-meta">${esc(meta)}</span></span>
-        ${chip ? `<span class="chip">${esc(n.category)}</span>` : ''}
+        ${chip ? `<span class="chip" data-cat="${esc(n.category)}">${esc(n.category)}</span>` : ''}
       </button>`;
   }
 
@@ -413,9 +413,9 @@
     return `You have ${a} and ${b}.`;
   }
 
-  function statCard(href, iconName, value, label, hint) {
+  function statCard(href, iconName, value, label, hint, tone) {
     return `
-      <a class="stat" href="${href}">
+      <a class="stat" href="${href}" data-tone="${tone}">
         <span class="tile">${icon(iconName)}</span>
         <span class="stat-value">${value}</span>
         <span class="stat-label">${esc(label)}</span>
@@ -451,10 +451,10 @@
       </section>
 
       <section class="stats" aria-label="Summary">
-        ${statCard('#notices', 'inbox', state.notices.length, 'Total notices', 'Across all departments')}
-        ${statCard('#unread', 'mail', c.unread, 'Unread notices', c.unread ? 'Waiting for you' : 'All caught up')}
-        ${statCard('#important', 'star', c.starred, 'Important', 'Starred by you')}
-        ${statCard('#deadlines', 'calendarClock', c.upcoming, 'Upcoming deadlines', nextHint)}
+        ${statCard('#notices', 'inbox', state.notices.length, 'Total notices', 'Across all departments', 'indigo')}
+        ${statCard('#unread', 'mail', c.unread, 'Unread notices', c.unread ? 'Waiting for you' : 'All caught up', 'blue')}
+        ${statCard('#important', 'star', c.starred, 'Important', 'Starred by you', 'amber')}
+        ${statCard('#deadlines', 'calendarClock', c.upcoming, 'Upcoming deadlines', nextHint, 'emerald')}
       </section>
 
       ${showHint ? `
@@ -513,7 +513,7 @@
     list.sort(SORTS[f.sort] || SORTS.newest);
 
     const chip = (value, label) =>
-      `<button class="chip" data-action="category" data-value="${value}" aria-pressed="${f.category === value}">${esc(label)}<span class="count">${catCount[value]}</span></button>`;
+      `<button class="chip"${value === 'all' ? '' : ` data-cat="${value}"`} data-action="category" data-value="${value}" aria-pressed="${f.category === value}">${esc(label)}<span class="count">${catCount[value]}</span></button>`;
     const readBtn = (value, label) =>
       `<button data-action="read-filter" data-value="${value}" aria-pressed="${f.read === value}">${label}</button>`;
 
@@ -567,7 +567,7 @@
     const later = upcoming.filter((n) => days(n) > 7);
     const filtered = cat !== 'all' || !!state.search.trim();
 
-    const chip = (value, label) => `<button class="chip" data-action="dl-category" data-value="${value}" aria-pressed="${cat === value}">${esc(label)}</button>`;
+    const chip = (value, label) => `<button class="chip"${value === 'all' ? '' : ` data-cat="${value}"`} data-action="dl-category" data-value="${value}" aria-pressed="${cat === value}">${esc(label)}</button>`;
     const group = (title, items, isToday) => (items.length ? `
       <section class="group${isToday ? ' is-today' : ''}" aria-label="${esc(title)}">
         <div class="group-header">${isToday ? '<span class="dot"></span>' : ''}<span>${esc(title)}</span><span class="count-pill">${items.length}</span></div>
@@ -609,7 +609,7 @@
     const themeBtn = (value, label) => `<button data-action="set-theme" data-value="${value}" aria-pressed="${theme === value}">${label}</button>`;
     const panel = (iconName, title, sub, body) => `
       <section class="panel settings-panel" aria-label="${esc(title)}">
-        <div class="panel-header"><span class="tile">${icon(iconName)}</span><div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></div>
+        <div class="panel-header"><span class="tile" data-tone="${({ contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber' })[iconName] || ''}">${icon(iconName)}</span><div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></div>
         ${body}
       </section>`;
 
@@ -878,10 +878,10 @@
     const link = n.link && isHttpUrl(n.link.url) ? n.link : null;
     const id = esc(n.id);
     return `
-      <div class="modal-header">
+      <div class="modal-header" data-cat="${esc(n.category)}">
         <div class="modal-titles">
           <div class="badges">
-            <span class="chip">${esc(n.category)}</span>
+            <span class="chip" data-cat="${esc(n.category)}">${esc(n.category)}</span>
             ${n.priority === 'high' ? '<span class="urgent">Urgent</span>' : ''}
           </div>
           <h2 id="details-title" class="modal-title">${esc(n.title)}</h2>
