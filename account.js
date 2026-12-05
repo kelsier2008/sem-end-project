@@ -178,6 +178,7 @@
     if (code === 'auth/user-disabled') return 'This account has been disabled.';
     if (code === 'auth/popup-blocked') return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
     if (code === 'auth/account-exists-with-different-credential') return 'This email is already registered another way. Sign in with your password instead.';
+    if (code === 'auth/unauthorized-domain') return 'Google sign-in is blocked on this web address. The site owner must add ' + location.hostname + ' under Firebase → Authentication → Settings → Authorized domains.';
     if (code === 'auth/operation-not-allowed') return 'This sign-in method isn’t switched on yet. The site owner needs to enable it in Firebase.';
     return 'Something went wrong. Please try again.';
   }
