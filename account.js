@@ -268,12 +268,11 @@
               </div>`}
               <h2 id="auth-title" class="auth-title">${c.title}</h2>
               <p class="auth-sub">${c.sub}</p>
-              ${demo ? '<div class="auth-demo"><strong>Demo mode.</strong> Real accounts aren’t connected yet, so any email and password will let you in. Nothing you enter is checked or sent anywhere.</div>' : ''}
               <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
               <form id="auth-form" novalidate aria-labelledby="auth-title">${formHTML()}</form>
               ${view === 'reset' ? '' : `
-              <div class="auth-or"><span>or</span></div>
-              <button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>
+              ${demo ? '' : '<div class="auth-or"><span>or</span></div>'}
+              ${demo ? '' : `<button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>`}
               ${demo ? '<button type="button" class="link-btn auth-guest" data-auth="guest">Continue as guest</button>' : ''}`}
               ${admin ? '<p class="auth-foot"><a href="./">← Back to DeadlineDeck</a></p>'
                 : '<p class="auth-foot">Are you the administrator? <a href="admin.html' + esc(location.search) + '">Admin sign-in</a></p>'}

@@ -629,7 +629,7 @@
             <div><strong>${starred}</strong><span>Starred</span></div>
           </div>
           <div class="reset-row">
-            <div><strong>Reset to demo data</strong><p>Restore the original sample notices and clear your changes.</p></div>
+            <div><strong>Reset to sample notices</strong><p>Restore the original sample notices and clear your changes.</p></div>
             <button class="btn secondary" data-action="reset">${icon('reset', 'sm')}Reset data</button>
           </div>`)}
         ${panel('info', 'About this prototype', 'What DeadlineDeck does and doesn’t do yet.', `
@@ -1340,7 +1340,7 @@
   async function resetData() {
     if (accountMode()) return;
     const ok = await confirmDialog({
-      title: 'Reset to demo data?',
+      title: 'Reset to sample notices?',
       message: 'This replaces every notice, read status and star with the original samples. Notices you added will be deleted.',
       confirmLabel: 'Reset data',
       danger: true,
@@ -1649,7 +1649,7 @@
     const isDemo = !accountMode();
     return `
       <div class="user-card"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email || 'Guest session')}</span></div></div>
-      ${isDemo ? '<div style="margin-bottom:10px"><span class="pill ok">Demo mode</span></div>' : account.admin ? '<div style="margin-bottom:10px"><span class="pill admin">Administrator</span></div>' : ''}
+      ${isDemo ? '' : account.admin ? '<div style="margin-bottom:10px"><span class="pill admin">Administrator</span></div>' : ''}
       <button type="button" class="btn secondary block" data-action="sign-out">Sign out</button>`;
   }
 
