@@ -215,6 +215,37 @@
    * Sign-in / sign-up / reset-password card.
    * opts.admin: show the administrator version (no sign-up, restricted wording).
    */
+
+  // ---- Accounts kept in this browser (used until a Firebase project is connected) ----
+  // The password is never stored: only a salted PBKDF2 hash. These accounts exist on this
+  // device only, so they can't be used from another browser or phone.
+  const LOCAL_KEY = 'deadlinedeck:accounts';
+  const enc = new TextEncoder();
+  const toHex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  const fromHex = (hex) => new Uint8Array((hex.match(/../g) || []).map((h) => parseInt(h, 16)));
+  async function hashPassword(password, saltHex) {
+    if (!(window.crypto && crypto.subtle)) throw new Error('This browser can’t keep accounts safely here. Open the site over https.');
+    const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+    return toHex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: fromHex(saltHex), iterations: 150000, hash: 'SHA-256' }, key, 256));
+  }
+  function readLocal() { try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function writeLocal(all) { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(all)); return true; } catch (e) { return false; } }
+  A.localAuth = async function (mode, name, email, password) {
+    const id = email.trim().toLowerCase();
+    const all = readLocal();
+    if (mode === 'up') {
+      if (all[id]) throw new Error('An account with this email already exists. Sign in instead.');
+      const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+      all[id] = { name, email: id, salt, hash: await hashPassword(password, salt) };
+      if (!writeLocal(all)) throw new Error('Your browser is blocking storage, so the account can’t be saved.');
+      return { name, email: id };
+    }
+    const rec = all[id];
+    if (!rec) throw new Error('No account found for this email on this device. Create an account first.');
+    if ((await hashPassword(password, rec.salt)) !== rec.hash) throw new Error('Incorrect password.');
+    return { name: rec.name, email: id };
+  };
+
   A.mountLogin = function (root, opts = {}) {
     const admin = !!opts.admin;
     const demo = !!opts.demo; // demo mode: no real accounts yet, so nothing is checked
@@ -223,7 +254,7 @@
 
     function copy() {
       if (admin) return { title: 'Administrator sign-in', sub: 'Restricted area. Only the project owner can sign in here.' };
-      if (view === 'up') return { title: 'Create your account', sub: 'It takes a minute. You’ll get your own dashboard.' };
+      if (view === 'up') return { title: 'Create your account', sub: demo ? 'Your account is saved in this browser. Use the same email and password to sign in.' : 'It takes a minute. You’ll get your own dashboard.' };
       if (view === 'reset') return { title: 'Reset your password', sub: 'Enter your email and we’ll send you a link to choose a new one.' };
       return { title: 'Welcome back', sub: 'Sign in to see your dashboard.' };
     }
@@ -250,7 +281,7 @@
           <input class="input" id="a-email" name="email" type="email" autocomplete="${up ? 'email' : 'username'}" inputmode="email" required>
         </div>
         ${passwordField('a-password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters.' : '')}
-        ${up ? '' : '<div class="auth-row"><span class="spacer"></span><button type="button" class="link-btn" data-auth="view" data-view="reset">Forgot password?</button></div>'}
+        ${up || demo ? '' : '<div class="auth-row"><span class="spacer"></span><button type="button" class="link-btn" data-auth="view" data-view="reset">Forgot password?</button></div>'}
         <button class="btn primary block" type="submit" data-busy-label="${up ? 'Creating account…' : 'Signing in…'}">${up ? 'Create account' : 'Sign in'}</button>`;
     }
 
@@ -273,7 +304,7 @@
               ${view === 'reset' ? '' : `
               ${demo ? '' : '<div class="auth-or"><span>or</span></div>'}
               ${demo ? '' : `<button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>`}
-              ${demo ? '<button type="button" class="link-btn auth-guest" data-auth="guest">Continue as guest</button>' : ''}`}
+`}
               ${admin ? '<p class="auth-foot"><a href="./">← Back to DeadlineDeck</a></p>'
                 : '<p class="auth-foot">Are you the administrator? <a href="admin.html' + esc(location.search) + '">Admin sign-in</a></p>'}
             </div>
@@ -316,8 +347,16 @@
       } else if (view === 'in' && !password) { alertBox('Enter your password.'); f.elements['a-password'].focus(); return; }
 
       if (demo) {
-        if (view === 'reset') { alertBox('Password reset needs a Firebase project, so it isn’t available in demo mode.'); return; }
-        opts.onDemo({ name: val('name') || email.split('@')[0], email });
+        if (view === 'reset') { view = 'in'; render(); return; }
+        setBusy(true);
+        try {
+          opts.onDemo(await A.localAuth(view, val('name'), email, password));
+        } catch (err) {
+          setBusy(false);
+          alertBox(err.message || 'Something went wrong. Try again.');
+          const pw = root.querySelector('#a-password');
+          if (pw) { pw.value = ''; pw.focus(); }
+        }
         return;
       }
 
@@ -355,7 +394,7 @@
       } else if (act === 'guest') {
         opts.onDemo({ name: 'Guest', email: '' });
       } else if (act === 'google') {
-        if (demo) { alertBox('Google sign-in needs a Firebase project. For now, use any email and password, or continue as a guest.'); return; }
+        if (demo) { return; }
         alertBox('');
         setBusy(true);
         try { await A.google(); } catch (err) { setBusy(false); if (!isQuiet(err)) alertBox(friendly(err)); }

@@ -22,8 +22,9 @@ starred notices), notices are shared on one board, and a separate **admin sign-i
 (`admin.html`) lets only the owner in to see everyone who signed up and block people.
 
 It uses Firebase (free plan). The login page is shown first every time the app is opened (a sign-in lasts only until the
-tab is closed). Until `firebase-config.js` is filled in, the login is a labelled demo login that
-lets anyone in, and notices stay in each visitor's own browser. Follow **[SETUP-ACCOUNTS.md](SETUP-ACCOUNTS.md)** to switch it on.
+tab is closed). Until `firebase-config.js` is filled in, people create an account and sign in with that exact email and
+password, but the accounts live in the visitor's own browser only (the password is stored as a salted hash), so they don't work
+on another device, and notices stay in each visitor's own browser. Follow **[SETUP-ACCOUNTS.md](SETUP-ACCOUNTS.md)** to switch it on.
 
 The rules that keep other people out of the admin area are in `firestore.rules` and run on
 Google's servers, so they can't be bypassed by editing the website in a browser.

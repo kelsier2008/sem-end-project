@@ -10,9 +10,11 @@ Everything below is free (Firebase's Spark plan, no card needed). It takes about
 - **Every time the app is opened.** A sign-in lasts only as long as the browser tab. Close the tab
   or the browser, open the app again, and the login page is shown first. (Refreshing the same
   tab keeps you signed in, so the admin page can hand you over to the app.)
-- **Before Firebase is set up**, the same login page is shown as a clearly labelled **demo login**:
-  any email and password (or "Continue as guest") lets you in, and nothing is checked. It is only
-  there so you can see and test the flow. It is **not** security.
+- **Before Firebase is set up**, the same login page works with accounts kept **in the visitor's own
+  browser**: create an account, then sign in with exactly that email and password. A wrong password or
+  an unknown email is refused. The password is stored only as a salted hash. These accounts exist on
+  that one device, so they can't be used from another browser or phone, and anyone with access to that
+  browser can clear them. Real, shared accounts need Firebase (below).
 - To keep people signed in between visits instead, set `staySignedIn: true` in `firebase-config.js`.
 
 ## What you get
