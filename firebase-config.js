@@ -10,10 +10,10 @@
  * Google's servers.
  */
 window.CAMPUSBOARD_FIREBASE = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  appId: '',
+  apiKey: 'AIzaSyCUCLjyO1vcHkhEHfd1sWC98Ss5bHCDHFk',
+  authDomain: 'deadlinedeck-9d25f.firebaseapp.com',
+  projectId: 'deadlinedeck-9d25f',
+  appId: '1:103740267275:web:626a6d6c6faa662154a00e',
 };
 
 /*
