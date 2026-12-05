@@ -14,9 +14,9 @@
   // ===================================================================
   // Constants
   // ===================================================================
-  const STORE_KEY = 'campusboard:notices';
+  const STORE_BASE = 'campusboard:notices';
   const THEME_KEY = 'campusboard:theme';
-  const HINT_KEY = 'campusboard:hint-dismissed';
+  const HINT_BASE = 'campusboard:hint-dismissed';
 
   const CATEGORIES = ['Exams', 'Assignments', 'Events', 'Fees'];
   const CATEGORY_ICON = { Exams: 'exam', Assignments: 'clipboard', Events: 'calendarDays', Fees: 'rupee' };
@@ -229,18 +229,24 @@
     })).filter(Boolean);
   }
 
+  // Each signed-in person has their own saved notices and hint state, keyed by their email.
+  const whoKey = () => (demo.user && demo.user.email ? ':' + demo.user.email.toLowerCase() : '');
+  const storeKey = () => STORE_BASE + whoKey();
+  const hintKey = () => HINT_BASE + whoKey();
+
   function loadNotices() {
     let raw;
     try {
-      raw = localStorage.getItem(STORE_KEY);
+      raw = localStorage.getItem(storeKey());
     } catch (e) {
       storage.issue = 'blocked';
       return makeSamples();
     }
     if (raw === null) {
-      const samples = makeSamples();
-      persist(samples);
-      return samples;
+      // A brand-new account starts empty; the sample notices can be added from Settings.
+      const first = demo.user ? [] : makeSamples();
+      persist(first);
+      return first;
     }
     try {
       const data = JSON.parse(raw);
@@ -255,14 +261,14 @@
   function persist(list = state.notices) {
     if (accountMode()) return; // accounts save each change to the shared database instead
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(list));
+      localStorage.setItem(storeKey(), JSON.stringify(list));
       if (storage.issue === 'blocked') storage.issue = null;
     } catch (e) {
       storage.issue = 'blocked';
     }
   }
 
-  const hintDismissed = () => hintDismissedMemory || readKey(HINT_KEY) === '1';
+  const hintDismissed = () => hintDismissedMemory || readKey(hintKey()) === '1';
 
   // ===================================================================
   // State and derived data
@@ -622,7 +628,7 @@
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('database', 'Your data', 'Where your notices, read status and stars are kept.', `
           ${status}
-          <p class="settings-text">DeadlineDeck stores everything in the browser’s localStorage under the key <code>${STORE_KEY}</code>. That data belongs to this browser on this device only. It isn’t shared with classmates, other browsers or other devices.</p>
+          <p class="settings-text">DeadlineDeck stores everything in the browser’s localStorage for your account. That data belongs to this browser on this device only, and other accounts on this browser can't see it. It isn’t shared with classmates, other browsers or other devices.</p>
           <div class="counts">
             <div><strong>${total}</strong><span>Notices</span></div>
             <div><strong>${mine}</strong><span>Added by you</span></div>
@@ -1350,7 +1356,7 @@
     if (storage.issue === 'corrupt') storage.issue = null;
     persist();
     hintDismissedMemory = false;
-    try { localStorage.removeItem(HINT_KEY); } catch (e) { /* storage blocked */ }
+    try { localStorage.removeItem(hintKey()); } catch (e) { /* storage blocked */ }
     state.filters = {};
     state.dlCategory = 'all';
     render();
@@ -1388,7 +1394,7 @@
       case 'dl-category': state.dlCategory = value; render(); break;
       case 'dismiss-hint':
         hintDismissedMemory = true;
-        writeKey(HINT_KEY, '1');
+        writeKey(hintKey(), '1');
         render();
         els.view.focus({ preventScroll: true });
         break;
@@ -1797,7 +1803,7 @@
     window.addEventListener('hashchange', onRoute);
     // Another tab changed the notices: reload them.
     window.addEventListener('storage', (e) => {
-      if (!accountMode() && demo.user && e.key === STORE_KEY) {
+      if (!accountMode() && demo.user && e.key === storeKey()) {
         state.notices = loadNotices();
         renderAll();
       }

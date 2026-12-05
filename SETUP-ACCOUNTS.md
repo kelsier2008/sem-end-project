@@ -14,7 +14,8 @@ Everything below is free (Firebase's Spark plan, no card needed). It takes about
   browser**: create an account, then sign in with exactly that email and password. A wrong password or
   an unknown email is refused. The password is stored only as a salted hash. These accounts exist on
   that one device, so they can't be used from another browser or phone, and anyone with access to that
-  browser can clear them. Real, shared accounts need Firebase (below).
+  browser can clear them. Each account has its own notices, read marks and stars, and starts empty, so one person's notices and
+  deadlines never show for another account. Real, shared accounts need Firebase (below).
 - To keep people signed in between visits instead, set `staySignedIn: true` in `firebase-config.js`.
 
 ## What you get
