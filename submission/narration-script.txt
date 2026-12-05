@@ -1,16 +1,16 @@
-CampusBoard demo - narration script (1:38)
+DeadlineDeck demo - narration script (1:38)
 Read this aloud over the video if you want to use your own voice.
 
 [0:00]
-Hi! This is CampusBoard, my semester-end project. Class notices get scattered across chats and apps, so deadlines get missed. CampusBoard keeps them in one place. Every time you open it, the login page comes first.
+Hi! This is DeadlineDeck, my semester-end project. Class notices get scattered across chats and apps, so deadlines get missed. DeadlineDeck keeps them in one place. Every time you open it, the login page comes first.
 
 [0:13]
 I sign in with my email and password. Without a Firebase project this is a clearly labelled demo login. With Firebase switched on, each person gets their own dashboard, and a separate admin page is open only to the owner.
 
-[0:26]
+[0:25]
 The dashboard is the home screen, now in colour: unread, starred and upcoming counts, high priority announcements, the latest notices, and what's due next.
 
-[0:35]
+[0:34]
 All notices is one feed. I can filter by category, show only unread or high priority notices, and sort by nearest deadline.
 
 [0:43]
@@ -31,11 +31,11 @@ To post a notice, press N. The form checks every field and says what to fix. Let
 [1:12]
 It shows up straight away. I can edit it, and delete always asks first, so nothing disappears by accident.
 
-[1:19]
+[1:18]
 Settings switches between light and dark themes, explains where data is saved, and lists the keyboard shortcuts.
 
 [1:25]
 It's built for phones too: one column, a menu drawer, and dark mode.
 
-[1:31]
+[1:30]
 Signing out brings the login page back. It's plain HTML, CSS and JavaScript, tested end to end. Thanks for watching!

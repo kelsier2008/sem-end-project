@@ -1,6 +1,6 @@
 # Turning on accounts (sign-in, personal dashboards, admin)
 
-Until you do this, CampusBoard runs in **demo mode**: no sign-in, and notices are kept
+Until you do this, DeadlineDeck runs in **demo mode**: no sign-in, and notices are kept
 in each visitor's own browser. Nothing here breaks the live site while you set it up.
 
 Everything below is free (Firebase's Spark plan, no card needed). It takes about 15 minutes.
@@ -84,11 +84,11 @@ In the Admin panel, click **Add sample notices** to fill the empty board with th
 
 ## Publishing on Vercel (or Netlify, GitHub Pages)
 
-CampusBoard is a plain static site, so any static host works, and the login behaves the same.
+DeadlineDeck is a plain static site, so any static host works, and the login behaves the same.
 
 1. **Vercel**: *Add New → Project* → import this GitHub repository.
 2. Framework preset **Other**. Leave the build command and output directory empty. Deploy.
-3. Copy your site's address (for example `campusboard.vercel.app`).
+3. Copy your site's address (for example `deadlinedeck.vercel.app`).
 4. In Firebase: **Authentication → Settings → Authorized domains → Add domain**, and add that address.
    Without this step, Google sign-in is blocked on the new domain. Email and password still work.
 5. Add each extra address you use (a custom domain, preview addresses) the same way.

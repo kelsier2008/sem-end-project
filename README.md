@@ -1,6 +1,6 @@
-# CampusBoard
+# DeadlineDeck
 
-Stay updated. Never miss a deadline. CampusBoard puts every campus announcement and deadline in one place.
+Stay updated. Never miss a deadline. DeadlineDeck puts every campus announcement and deadline in one place.
 
 **Live app:** https://kelsier2008.github.io/sem-end-project/
 
@@ -17,7 +17,7 @@ Notices are saved in your browser (localStorage key `campusboard:notices`), so t
 
 ## Accounts and admin (optional)
 
-CampusBoard can run with real sign-in: everyone gets their own dashboard (their own read and
+DeadlineDeck can run with real sign-in: everyone gets their own dashboard (their own read and
 starred notices), notices are shared on one board, and a separate **admin sign-in page**
 (`admin.html`) lets only the owner in to see everyone who signed up and block people.
 

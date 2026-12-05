@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// CampusBoard security rules. These run on Google's servers, so they cannot be
+// DeadlineDeck security rules. These run on Google's servers, so they cannot be
 // bypassed by editing the website's JavaScript. The browser code only decides what to
 // show; these rules decide what is allowed.
 //

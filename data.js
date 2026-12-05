@@ -1,5 +1,5 @@
 /*
- * CampusBoard sample notices.
+ * DeadlineDeck sample notices.
  *
  * Dates are written as offsets from "today" so the demo always looks current:
  *   published: [daysFromToday, "HH:MM"]

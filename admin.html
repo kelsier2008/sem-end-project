@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Admin sign-in · CampusBoard</title>
+  <title>Admin sign-in · DeadlineDeck</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -23,7 +23,7 @@
   </script>
 </head>
 <body>
-  <noscript><p style="padding:24px">CampusBoard needs JavaScript to sign you in.</p></noscript>
+  <noscript><p style="padding:24px">DeadlineDeck needs JavaScript to sign you in.</p></noscript>
   <div id="auth-root" class="auth-root" hidden></div>
   <script src="firebase-config.js"></script>
   <script src="account.js"></script>
@@ -35,7 +35,7 @@
         root.innerHTML = '<div class="auth-shell is-admin"><main class="auth-main"><div class="auth-card auth-message warn">' +
           '<h2 class="auth-title">Accounts aren’t switched on yet</h2>' +
           '<p class="auth-sub">Add your Firebase settings to firebase-config.js to enable sign-in. See SETUP-ACCOUNTS.md.</p>' +
-          '<a class="btn secondary block" href="./">Back to CampusBoard</a></div></main></div>';
+          '<a class="btn secondary block" href="./">Back to DeadlineDeck</a></div></main></div>';
         return;
       }
       CBAccount.runAdminPage(root);

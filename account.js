@@ -1,5 +1,5 @@
 /*
- * CampusBoard accounts: sign-in, sign-up, the admin sign-in page, and every call to the
+ * DeadlineDeck accounts: sign-in, sign-up, the admin sign-in page, and every call to the
  * shared database. app.js talks to Firebase only through window.CBAccount.
  *
  * Demo mode: when firebase-config.js has no apiKey, CBAccount.enabled is false and none
@@ -187,7 +187,7 @@
   function brandPanel() {
     return `
       <aside class="auth-brand">
-        <div class="auth-logo"><span class="logo-mark">${icon('pin')}</span><span>CampusBoard</span></div>
+        <div class="auth-logo"><span class="logo-mark">${icon('pin')}</span><span>DeadlineDeck</span></div>
         <h1>Stay updated.<br>Never miss a deadline.</h1>
         <p>Every class announcement and deadline, in one place.</p>
         <ul>
@@ -275,7 +275,7 @@
               <div class="auth-or"><span>or</span></div>
               <button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>
               ${demo ? '<button type="button" class="link-btn auth-guest" data-auth="guest">Continue as guest</button>' : ''}`}
-              ${admin ? '<p class="auth-foot"><a href="./">← Back to CampusBoard</a></p>'
+              ${admin ? '<p class="auth-foot"><a href="./">← Back to DeadlineDeck</a></p>'
                 : '<p class="auth-foot">Are you the administrator? <a href="admin.html' + esc(location.search) + '">Admin sign-in</a></p>'}
             </div>
           </main>

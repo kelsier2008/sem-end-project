@@ -1,5 +1,5 @@
 /*
- * CampusBoard: app logic. Plain JavaScript, no frameworks or build step.
+ * DeadlineDeck: app logic. Plain JavaScript, no frameworks or build step.
  *
  * How it fits together:
  *   1. Notices live in `state.notices` and are saved to localStorage (key: campusboard:notices).
@@ -618,11 +618,11 @@
     return `
       <div class="settings">
         <div class="page-header"><div><h1>Settings</h1><p>Appearance, your saved data, and how this prototype works.</p></div></div>
-        ${panel('contrast', 'Appearance', 'Choose how CampusBoard looks on this device.',
+        ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('database', 'Your data', 'Where your notices, read status and stars are kept.', `
           ${status}
-          <p class="settings-text">CampusBoard stores everything in the browser’s localStorage under the key <code>${STORE_KEY}</code>. That data belongs to this browser on this device only. It isn’t shared with classmates, other browsers or other devices.</p>
+          <p class="settings-text">DeadlineDeck stores everything in the browser’s localStorage under the key <code>${STORE_KEY}</code>. That data belongs to this browser on this device only. It isn’t shared with classmates, other browsers or other devices.</p>
           <div class="counts">
             <div><strong>${total}</strong><span>Notices</span></div>
             <div><strong>${mine}</strong><span>Added by you</span></div>
@@ -632,7 +632,7 @@
             <div><strong>Reset to demo data</strong><p>Restore the original sample notices and clear your changes.</p></div>
             <button class="btn secondary" data-action="reset">${icon('reset', 'sm')}Reset data</button>
           </div>`)}
-        ${panel('info', 'About this prototype', 'What CampusBoard does and doesn’t do yet.', `
+        ${panel('info', 'About this prototype', 'What DeadlineDeck does and doesn’t do yet.', `
           <ul class="points">
             <li>${icon('user', 'sm')}<span>No accounts or roles. You can edit and delete only notices added in this browser; sample notices are read-only.</span></li>
             <li>${icon('bell', 'sm')}<span>Not real-time. Notices you add aren’t sent to other students.</span></li>
@@ -698,7 +698,7 @@
     }
     els.view.innerHTML = VIEWS[state.route]();
     if (els.search.value !== state.search) els.search.value = state.search;
-    document.title = state.route === 'dashboard' ? 'CampusBoard' : `${ROUTES[state.route].label} · CampusBoard`;
+    document.title = state.route === 'dashboard' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
     updateThemeButton();
     restoreFocus(focus, els.app);
   }
@@ -867,7 +867,7 @@
   function openDrawer(opener) {
     const html = `
       <div class="drawer-header">
-        <span class="logo-mark">${icon('pin')}</span><span>CampusBoard</span>
+        <span class="logo-mark">${icon('pin')}</span><span>DeadlineDeck</span>
         <span class="spacer"></span>
         <button class="icon-btn sm" data-action="close-modal" aria-label="Close menu">${icon('x')}</button>
       </div>
@@ -1467,7 +1467,7 @@
     setAppLocked(true);
     CBAccount.mountMessage(authRoot(), {
       tone: 'warn', title: 'Your account is blocked',
-      text: 'An administrator has blocked this account, so you can’t use CampusBoard right now. If you think this is a mistake, contact your administrator.',
+      text: 'An administrator has blocked this account, so you can’t use DeadlineDeck right now. If you think this is a mistake, contact your administrator.',
       button: { action: 'out', label: 'Sign out', onClick: signOutNow },
     });
   }
@@ -1668,7 +1668,7 @@
     return `
       <div class="settings">
         <div class="page-header"><div><h1>Settings</h1><p>Appearance, your account, and shortcuts.</p></div></div>
-        ${panel('contrast', 'Appearance', 'Choose how CampusBoard looks on this device.',
+        ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('user', 'Your account', 'What you’ve read and starred is saved to your account, and only you can see it.', `
           <div class="user-card" style="margin:0"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div>${account.admin ? '<span class="pill admin" style="margin-left:auto">Administrator</span>' : ''}</div>
@@ -1728,7 +1728,7 @@
       title: block ? `Block ${u.name}?` : `Unblock ${u.name}?`,
       message: block
         ? 'They will lose access to the notice board straight away, and can’t read or post notices until you unblock them.'
-        : 'They’ll be able to use CampusBoard again.',
+        : 'They’ll be able to use DeadlineDeck again.',
       confirmLabel: block ? 'Block' : 'Unblock',
       danger: block,
     });

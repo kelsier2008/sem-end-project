@@ -1,7 +1,7 @@
 /*
- * Firebase settings for CampusBoard sign-in.
+ * Firebase settings for DeadlineDeck sign-in.
  *
- * While apiKey is empty, CampusBoard runs in demo mode: no sign-in, and notices are
+ * While apiKey is empty, DeadlineDeck runs in demo mode: no sign-in, and notices are
  * saved only in the visitor's own browser (this is how the site works today).
  *
  * To turn on real accounts, create a free Firebase project and paste its web-app
