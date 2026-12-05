@@ -979,3 +979,28 @@ body:not(.app-ready) .app { visibility: hidden; }
   .reset-row .btn { width: 100%; }
   .toasts { bottom: 16px; width: calc(100% - 32px); }
 }
+
+
+/* ---- Notifications: bell, badge, pop-up and page ---- */
+.bell { position: relative; }
+.bell-badge {
+  position: absolute; top: 1px; right: 1px; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 9px; background: #ef4444; color: #fff; font: 700 11px/18px system-ui, sans-serif;
+  text-align: center; border: 2px solid var(--surface, #fff); box-sizing: content-box; transform: translate(25%, -25%);
+}
+.bell-badge[hidden] { display: none; }
+.bell.has-new svg { animation: bell-ring 1.4s ease-in-out 0.3s 2; transform-origin: 50% 10%; color: #ef4444; }
+@keyframes bell-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-6deg); } }
+.toast.notif { text-transform: none; letter-spacing: 0; font-size: 14px; display: flex; align-items: center; gap: 10px; border-left: 4px solid #f59e0b; max-width: min(92vw, 460px); }
+.toast.notif.urgent { border-left-color: #ef4444; }
+.toast.notif button {
+  margin-left: 6px; border: 0; border-radius: 8px; padding: 6px 12px; font: 600 13px system-ui, sans-serif;
+  background: var(--brand, #4f46e5); color: #fff; cursor: pointer;
+}
+.new-pill { margin-left: auto; background: #ef4444; color: #fff; font: 700 11px/1 system-ui, sans-serif; padding: 4px 8px; border-radius: 999px; }
+.group.is-overdue .group-header { color: #b91c1c; }
+.group.is-overdue .dot { background: #ef4444; }
+.group.is-soon .dot { background: #f59e0b; }
+.row.notif-overdue { border-left: 4px solid #ef4444; }
+.row.notif-today { border-left: 4px solid #f97316; }
+.row.notif-soon { border-left: 4px solid #f59e0b; }

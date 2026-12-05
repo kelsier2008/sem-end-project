@@ -35,6 +35,7 @@
     important: { label: 'Important', icon: 'star', count: (c) => c.starred },
     unread: { label: 'Unread', icon: 'mail', count: (c) => c.unread },
     deadlines: { label: 'Upcoming Deadlines', icon: 'calendarClock', count: (c) => c.upcoming },
+    notifications: { label: 'Notifications', icon: 'bell', count: (c) => c.notif },
     preferences: { label: 'Settings', icon: 'sliders' },
   };
 
@@ -292,7 +293,96 @@
       unread: state.notices.filter((n) => !n.read).length,
       starred: state.notices.filter((n) => n.starred).length,
       upcoming: upcomingList().length,
+      notif: unseenAlerts().length,
     };
+  }
+
+  // ---- Deadline alerts: anything overdue (last 2 days), due today, or due within 3 days ----
+  const SEEN_BASE = 'deadlinedeck:alerts-seen';
+  const seenKey = () => SEEN_BASE + (person() && person().email ? ':' + person().email.toLowerCase() : '');
+  function readSeen() {
+    try { const v = JSON.parse(readKey(seenKey()) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch (e) { return new Set(); }
+  }
+  function markAlertsSeen(list) {
+    const seen = readSeen();
+    list.forEach((x) => seen.add(x.key));
+    const keep = new Set(alertList().map((x) => x.key)); // forget alerts that no longer apply
+    writeKey(seenKey(), JSON.stringify([...seen].filter((k) => keep.has(k))));
+  }
+  function alertList(now = new Date()) {
+    const out = [];
+    state.notices.forEach((n) => {
+      if (!n.deadline) return;
+      const dl = deadlineInfo(n, now);
+      let level = null;
+      if (dl.past) {
+        if (n.category !== 'Events' && now.getTime() - dl.date.getTime() <= 2 * 86400000) level = 'overdue';
+      } else if (dl.days === 0) level = 'today';
+      else if (dl.days <= 3) level = 'soon';
+      if (level) out.push({ n, dl, level, key: `${n.id}:${level}:${n.deadline}` });
+    });
+    const order = { overdue: 0, today: 1, soon: 2 };
+    return out.sort((x, y) => order[x.level] - order[y.level] || x.dl.date - y.dl.date);
+  }
+  const unseenAlerts = () => { const seen = readSeen(); return alertList().filter((x) => !seen.has(x.key)); };
+
+  function viewNotifications() {
+    const list = alertList();
+    const fresh = state.notifNew || new Set();
+    const row = (x) => {
+      const d = x.dl.date;
+      return `
+      <button class="row dl notif-${x.level}${x.dl.past ? ' is-past' : ''}" data-cat="${esc(x.n.category)}" data-action="open" data-id="${esc(x.n.id)}">
+        <span class="date-tile" aria-hidden="true"><span class="m">${MONTHS[d.getMonth()].toUpperCase()}</span><span class="d">${d.getDate()}</span></span>
+        <span class="row-text"><span class="row-title">${esc(x.n.title)}</span><span class="row-meta">${esc(`${x.dl.rel} · ${fmtTime(d)} · ${x.n.category}`)}</span></span>
+        ${fresh.has(x.key) ? '<span class="new-pill">New</span>' : ''}
+      </button>`;
+    };
+    const group = (title, items, cls) => (items.length ? `
+      <section class="group ${cls}" aria-label="${esc(title)}">
+        <div class="group-header"><span class="dot"></span><span>${esc(title)}</span><span class="count-pill">${items.length}</span></div>
+        ${items.map(row).join('')}
+      </section>` : '');
+    const sub = list.length
+      ? `${plural(list.length, 'deadline')} need your attention${fresh.size ? ` · ${fresh.size} new` : ''}.`
+      : 'Nothing is due soon.';
+    return `
+      <div class="page-header"><div><h1>Notifications</h1><p>${esc(sub)}</p></div></div>
+      ${list.length ? '' : emptyState('bell', 'You’re all caught up', 'Deadlines that are overdue, due today or due in the next 3 days will show up here.', '', true)}
+      ${group('Overdue', list.filter((x) => x.level === 'overdue'), 'is-overdue')}
+      ${group('Due today', list.filter((x) => x.level === 'today'), 'is-today')}
+      ${group('Coming up (next 3 days)', list.filter((x) => x.level === 'soon'), 'is-soon')}`;
+  }
+
+  // The bell in the top bar: a red badge counts alerts you haven't looked at yet.
+  function updateBell() {
+    const btn = document.querySelector('.topbar .bell');
+    if (!btn) return;
+    const n = unseenAlerts().length;
+    const badge = btn.querySelector('.bell-badge');
+    badge.hidden = n === 0;
+    badge.textContent = n > 9 ? '9+' : String(n);
+    btn.classList.toggle('has-new', n > 0);
+    btn.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+  }
+
+  // A pop-up for alerts that appeared since you last looked (once per alert per visit).
+  const toasted = new Set();
+  function maybeNotify() {
+    if (state.route === 'notifications') document.querySelectorAll('.toast.notif').forEach((t) => t.remove());
+    if (!person() || state.route === 'notifications' || modals.length) return;
+    const fresh = unseenAlerts().filter((x) => !toasted.has(x.key));
+    if (!fresh.length) return;
+    fresh.forEach((x) => toasted.add(x.key));
+    const first = fresh[0];
+    const msg = fresh.length === 1
+      ? `${first.n.title}: ${first.dl.rel.toLowerCase()}`
+      : `${plural(fresh.length, 'deadline')} close, starting with “${first.n.title}”`;
+    const t = document.createElement('div');
+    t.className = 'toast notif' + (first.level === 'soon' ? '' : ' urgent');
+    t.innerHTML = `${icon('bell', 'sm')}<span>${esc(msg)}</span><button type="button" data-action="open-notifications">View</button>`;
+    els.toasts.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, 8000);
   }
 
   const SORTS = {
@@ -659,6 +749,7 @@
     important: () => viewFeed('important'),
     unread: () => viewFeed('unread'),
     deadlines: viewDeadlines,
+    notifications: viewNotifications,
     preferences: viewSettings,
     admin: viewAdmin,
   };
@@ -696,6 +787,12 @@
 
   function render() {
     const focus = captureFocus(els.app);
+    // Opening Notifications marks everything as seen; the page still labels what was new.
+    if (state.route === 'notifications' && state.shownRoute !== 'notifications') {
+      state.notifNew = new Set(unseenAlerts().map((x) => x.key));
+      markAlertsSeen(alertList());
+    }
+    state.shownRoute = state.route;
     els.nav.innerHTML = navHTML(counts());
     if (person()) {
       const note = document.querySelector('.sidebar .storage-note');
@@ -706,7 +803,9 @@
     if (els.search.value !== state.search) els.search.value = state.search;
     document.title = state.route === 'dashboard' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
     updateThemeButton();
+    updateBell();
     restoreFocus(focus, els.app);
+    maybeNotify();
   }
 
   function refreshModals() {
@@ -1387,6 +1486,7 @@
       case 'delete': deleteNotice(id); break;
       case 'close-modal': requestCloseTop(); break;
       case 'menu': openDrawer(t); break;
+      case 'open-notifications': while (modals.length) closeTop({ restore: false }); location.hash = '#notifications'; break;
       case 'category': filtersFor(state.route).category = value; render(); break;
       case 'read-filter': filtersFor(state.route).read = value; render(); break;
       case 'toggle-filter': { const f = filtersFor(state.route); f[value] = !f[value]; render(); break; }
@@ -1485,6 +1585,9 @@
     delete ROUTES.admin;
     while (modals.length) closeTop({ restore: false });
     state.notices = [];
+    state.shownRoute = null;
+    state.notifNew = null;
+    toasted.clear();
     state.filters = {};
     state.search = '';
     state.route = 'dashboard';
@@ -1617,6 +1720,9 @@
   function wipeScreen() {
     while (modals.length) closeTop({ restore: false });
     state.notices = [];
+    state.shownRoute = null;
+    state.notifNew = null;
+    toasted.clear();
     state.filters = {};
     state.search = '';
     state.route = 'dashboard';
