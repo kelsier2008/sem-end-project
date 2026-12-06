@@ -30,16 +30,16 @@
 
   // Pages, in sidebar order. `count` adds a live number badge.
   const ROUTES = {
-    dashboard: { label: 'Overview', icon: 'grid' },
-    notices: { label: 'All Notices', icon: 'inbox' },
-    deadlines: { label: 'Upcoming', icon: 'calendarClock', count: (c) => c.upcoming },
-    calendar: { label: 'Calendar', icon: 'calendarDays' },
+    dashboard: { label: 'Overview', icon: 'home' },
+    notices: { label: 'All Notices', icon: 'listBox' },
+    deadlines: { label: 'Upcoming', icon: 'clock', count: (c) => c.upcoming },
+    calendar: { label: 'Calendar', icon: 'calendarDays', nav: false },
     completed: { label: 'Completed', icon: 'checkCircle' },
-    categories: { label: 'Categories', icon: 'tag' },
-    notifications: { label: 'Notifications', icon: 'bell', count: (c) => c.notif },
+    categories: { label: 'Categories', icon: 'grid' },
+    notifications: { label: 'Notifications', icon: 'bell', count: (c) => c.notif, nav: false },
     important: { label: 'Important', icon: 'star', nav: false },
     unread: { label: 'Unread', icon: 'mail', nav: false },
-    preferences: { label: 'Settings', icon: 'sliders' },
+    preferences: { label: 'Settings', icon: 'gear' },
   };
 
   // Feed pages share one layout; Important and Unread hide the filter they already apply.
@@ -114,6 +114,10 @@
     chevronLeft: '<path d="m15 18-6-6 6-6"/>',
     chevronRight: '<path d="m9 18 6-6-6-6"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    listBox: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8.5 8h.01M8.5 12h.01M8.5 16h.01M12 8h4M12 12h4M12 16h4"/>',
+    gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
   };
 
@@ -296,6 +300,7 @@
     filters: {}, // one filter set per feed page
     dlCategory: 'all',
     pastOpen: false,
+    menuOpen: false,
     dashCat: 'all',
     dashSort: 'deadline',
     dashSearch: '',
@@ -455,30 +460,40 @@
     return `<button class="text-btn done-btn" data-action="toggle-done" data-id="${esc(n.id)}" aria-pressed="${n.done}" aria-label="${esc(label)}">${icon('checkCircle', 'xs')}${n.done ? 'Completed' : 'Mark complete'}</button>`;
   }
 
-  function noticeCard(n) {
+  const CAT_LABEL = { Exams: 'Exam', Assignments: 'Assignment', Events: 'Event', Fees: 'Fee' };
+  const shortDate = (d) => `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+
+  function statusOf(n, now = new Date()) {
+    if (n.done) return { cls: 'done', label: 'Completed' };
+    if (n.priority === 'high') return { cls: 'imp', label: 'Important' };
+    const dl = n.deadline ? deadlineInfo(n, now) : null;
+    if (dl && dl.past) return { cls: 'late', label: n.category === 'Events' ? 'Past' : 'Overdue' };
+    if (dl && dl.days <= 3) return { cls: 'soon', label: 'Due Soon' };
+    if (dl) return { cls: 'up', label: 'Upcoming' };
+    return { cls: 'none', label: 'No deadline' };
+  }
+
+  // One notice as a clean list row: category, title and description, date, status, actions.
+  function noticeItem(n) {
     const id = esc(n.id);
-    const key = !n.done && (n.priority === 'high' || n.starred);
-    const cls = ['notice-card', key ? 'is-key' : '', n.done ? 'is-done' : '', state.justDone === n.id ? 'just-done' : ''].filter(Boolean).join(' ');
+    const st = statusOf(n);
+    const when = n.deadline ? new Date(n.deadline) : null;
+    const editable = n.source === 'user';
+    const cls = ['n-item', st.cls === 'soon' ? 'is-hot' : '', n.done ? 'is-done' : '', n.read ? '' : 'is-unread', state.justDone === n.id ? 'just-done' : ''].filter(Boolean).join(' ');
+    const title = esc(n.title);
     return `
       <article class="${cls}" data-cat="${esc(n.category)}">
-        <div class="badges">
-          <span class="cat-badge" data-cat="${esc(n.category)}">${esc(n.category)}</span>
-          ${n.priority === 'high' ? '<span class="prio">Urgent</span>' : ''}
-          ${n.read ? '' : '<span class="unread-label"><span class="dot"></span>Unread</span>'}
-          ${starButton(n)}
+        <span class="n-cat">${esc(CAT_LABEL[n.category] || n.category)}</span>
+        <div class="n-main">
+          <h3 class="n-title"><button data-action="open" data-id="${id}">${title}</button></h3>
+          ${n.summary ? `<p class="n-sum">${esc(n.summary)}</p>` : ''}
         </div>
-        <h3 class="notice-title"><button data-action="open" data-id="${id}">${esc(n.title)}</button></h3>
-        ${n.summary ? `<p class="notice-summary">${esc(n.summary)}</p>` : ''}
-        ${deadlinePill(n)}
-        <div class="meta">
-          <span>${icon('building', 'xs')}${esc(n.department)}</span>
-          <span>${icon('user', 'xs')}${esc(n.author)}</span>
-          <span>${icon('clock', 'xs')}${esc(fmtPosted(n.publishedAt))}</span>
-        </div>
-        <div class="card-actions">
-          ${doneButton(n)}
-          <span class="spacer"></span>
-          <button class="text-btn strong" data-action="open" data-id="${id}" aria-label="View details: ${esc(n.title)}">View details ${icon('arrowRight', 'xs')}</button>
+        <span class="n-date" title="${when ? 'Deadline' : 'Posted'}">${icon('calendarDays', 'sm')}<span>${esc(shortDate(when || new Date(n.publishedAt)))}</span></span>
+        <span class="n-badge b-${st.cls}">${esc(st.label)}</span>
+        <div class="n-actions">
+          <button class="round-btn${n.done ? ' on' : ''}" data-action="toggle-done" data-id="${id}" aria-pressed="${n.done}" aria-label="${esc(n.done ? `Mark ${n.title} as not complete` : `Mark ${n.title} as complete`)}" title="${n.done ? 'Completed' : 'Mark complete'}">${icon('check', 'sm')}</button>
+          ${editable ? `<button class="round-btn" data-action="edit-item" data-id="${id}" aria-label="Edit ${title}" title="Edit">${icon('pencil', 'sm')}</button>
+          <button class="round-btn" data-action="delete" data-id="${id}" aria-label="Delete ${title}" title="Delete">${icon('trash', 'sm')}</button>` : `<button class="round-btn" data-action="open" data-id="${id}" aria-label="View ${title}" title="View details">${icon('arrowRight', 'sm')}</button>`}
         </div>
       </article>`;
   }
@@ -515,18 +530,19 @@
   const addButton = (cls = 'primary') => `<button class="btn ${cls}" data-action="add">${icon('plus', 'sm')}Add notice</button>`;
 
   function navHTML(c) {
-    const keys = Object.keys(ROUTES).filter((k) => ROUTES[k].nav !== false);
-    keys.sort((x, y) => (x === 'preferences') - (y === 'preferences'));
-    return keys.map((key) => {
+    const keys = Object.keys(ROUTES).filter((k) => ROUTES[k].nav !== false && k !== 'preferences');
+    const item = (key) => {
       const r = ROUTES[key];
-      const active = state.route === key || (r.nav !== false && key === 'notices' && ['important', 'unread'].includes(state.route));
+      const active = state.route === key || (key === 'notices' && ['important', 'unread'].includes(state.route)) || (key === 'deadlines' && state.route === 'calendar');
       const count = r.count ? r.count(c) : 0;
       return `
         <a class="nav-item${active ? ' is-active' : ''}" href="#${key}" data-nav="${key}" ${active ? 'aria-current="page"' : ''} title="${esc(r.label)}">
           ${icon(r.icon)}<span class="nav-label">${esc(r.label)}</span>
           ${count ? `<span class="nav-count"><span class="sr-only">(</span>${count}<span class="sr-only">)</span></span>` : ''}
         </a>`;
-    }).join('');
+    };
+    return `${keys.map(item).join('')}<div class="nav-sep" role="separator"></div>${item('preferences')}
+      <button type="button" class="nav-item" data-action="sign-out">${icon('logout')}<span class="nav-label">Logout</span></button>`;
   }
 
   // Phone: a bottom tab bar with the pages used most, plus a "More" button for the full menu.
@@ -572,7 +588,7 @@
     const list = dashList(now);
     if (list.length) {
       const shown = list.slice(0, 6);
-      return `<div class="card-grid">${shown.map(noticeCard).join('')}</div>${list.length > shown.length ? `<p class="result-count">Showing ${shown.length} of ${list.length}. <a class="link-btn" href="#deadlines">View all</a></p>` : ''}`;
+      return `<div class="n-list">${shown.map(noticeItem).join('')}</div>${list.length > shown.length ? `<p class="result-count">Showing ${shown.length} of ${list.length}. <a class="link-btn" href="#deadlines">View all</a></p>` : ''}`;
     }
     if (!state.notices.length) {
       return emptyState('inbox', 'No notices found', 'Use Add notice to create your first one. Its deadline will show up here.', '', true);
@@ -595,7 +611,6 @@
         : next.days === 1 ? 'Next one is due tomorrow'
           : `Next one is in ${next.days} days`;
     const showHint = !accountMode() && !hintDismissed() && state.notices.some((n) => n.source === 'sample');
-    const chip = (value, label) => `<button class="chip"${value === 'all' ? '' : ` data-cat="${value}"`} data-action="dash-category" data-value="${value}" aria-pressed="${state.dashCat === value}">${esc(label)}</button>`;
     const opt = (v, l) => `<option value="${v}"${state.dashSort === v ? ' selected' : ''}>${l}</option>`;
 
     return `
@@ -621,47 +636,37 @@
           <button class="icon-btn sm" data-action="dismiss-hint" aria-label="Dismiss this message">${icon('x', 'sm')}</button>
         </div>` : ''}
 
-      <div class="columns">
+      <div class="dash-main">
         <div class="col">
           <section class="section" aria-labelledby="dl-main-title">
-            <div class="section-header">
+            <div class="dl-head">
               <h2 id="dl-main-title">Upcoming deadlines</h2>
-              <a class="section-link" href="#deadlines">View all ${icon('arrowRight', 'xs')}</a>
-            </div>
-            <div class="toolbar">
-              <label class="field-search">${icon('search', 'sm')}<span class="sr-only">Search upcoming deadlines</span>
-                <input id="dash-search" type="search" placeholder="Search deadlines" value="${esc(state.dashSearch)}" autocomplete="off" spellcheck="false">
-              </label>
-              <label class="sort">
-                <span class="sr-only">Sort deadlines</span>
-                ${icon('sort', 'sm lead')}
-                <select data-action="dash-sort">${opt('deadline', 'Nearest deadline')}${opt('newest', 'Newest first')}${opt('priority', 'Priority first')}</select>
-                ${icon('chevron', 'sm trail')}
-              </label>
-            </div>
-            <div class="chips scroll" role="group" aria-label="Filter by category">
-              ${chip('all', 'All')}${CATEGORIES.map((cat) => chip(cat, cat)).join('')}
+              <div class="toolbar">
+                <label class="field-search">${icon('search', 'sm')}<span class="sr-only">Search upcoming deadlines</span>
+                  <input id="dash-search" type="search" placeholder="Search notices..." value="${esc(state.dashSearch)}" autocomplete="off" spellcheck="false">
+                </label>
+                <label class="pill-select"><span class="sr-only">Category</span>
+                  <select data-action="dash-cat-select">
+                    <option value="all"${state.dashCat === 'all' ? ' selected' : ''}>All Categories</option>
+                    ${CATEGORIES.map((cat) => `<option value="${cat}"${state.dashCat === cat ? ' selected' : ''}>${esc(CAT_LABEL[cat])}s</option>`).join('')}
+                  </select>${icon('chevron', 'sm trail')}
+                </label>
+                <label class="pill-select"><span class="sr-only">Sort</span>
+                  <select data-action="dash-sort">${opt('deadline', 'Sort by: Soonest')}${opt('newest', 'Sort by: Newest')}${opt('priority', 'Sort by: Priority')}</select>${icon('chevron', 'sm trail')}
+                </label>
+                <a class="view-all" href="#deadlines">View all ${icon('arrowRight', 'sm')}</a>
+              </div>
             </div>
             <div id="dash-list" aria-live="polite">${dashListHTML()}</div>
           </section>
         </div>
 
-        <div class="col side">
-          <section class="panel widget" aria-labelledby="high-title">
-            ${sectionHeader('high-title', 'Needs attention')}
-            ${high.length
-              ? high.map((n) => deadlineRow(n, { withCategory: true })).join('')
-              : '<p class="widget-empty">No urgent notices right now.</p>'}
-          </section>
-          <section class="panel mine" aria-labelledby="mine-title">
-            ${sectionHeader('mine-title', 'Recently added')}
-            ${mine.length
-              ? `<div class="list">${mine.map((n) => noticeRow(n, `${n.category} · ${fmtPosted(n.publishedAt)}`)).join('')}</div>`
-              : emptyState('pencil', 'Nothing added yet', 'Notices you add appear here, and only you can see them.')}
-          </section>
-        </div>
-      </div>`;
+            </div>`;
   }
+
+  const viewSwitch = (cur) => `<div class="segmented view-switch" role="group" aria-label="View">
+    <a href="#deadlines" aria-current="${cur === 'deadlines'}">${icon('clock', 'sm')}List</a>
+    <a href="#calendar" aria-current="${cur === 'calendar'}">${icon('calendarDays', 'sm')}Calendar</a></div>`;
 
   // ---- Calendar: a month grid of deadlines ----
   const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -691,7 +696,7 @@
     const selDate = new Date(Number(sel.slice(0, 4)), Number(sel.slice(5, 7)) - 1, Number(sel.slice(8, 10)));
     const upcoming = upcomingList(now).slice(0, 5);
     return `
-      <div class="page-header"><div><h1>Calendar</h1><p>Your deadlines, month by month.</p></div></div>
+      <div class="page-header"><div><h1>Calendar</h1><p>Your deadlines, month by month.</p></div>${viewSwitch('calendar')}</div>
       <div class="cal">
         <section class="cal-card" aria-label="Month calendar">
           <div class="cal-head">
@@ -771,7 +776,7 @@
 
     let results;
     if (list.length) {
-      results = `<div class="card-grid">${list.map(noticeCard).join('')}</div>`;
+      results = `<div class="n-list">${list.map(noticeItem).join('')}</div>`;
     } else if (!base.length) {
       results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, '', true);
     } else {
@@ -788,6 +793,9 @@
         ${CATEGORIES.map((cat) => chip(cat, cat)).join('')}
       </div>
       <div class="filters">
+        <label class="field-search page-search">${icon('search', 'sm')}<span class="sr-only">Search notices</span>
+          <input id="page-search" type="search" placeholder="Search notices..." value="${esc(state.search)}" autocomplete="off" spellcheck="false">
+        </label>
         ${cfg.hide !== 'read' ? `<div class="segmented" role="group" aria-label="Read status">${readBtn('all', 'All')}${readBtn('unread', 'Unread')}${readBtn('read', 'Read')}</div>` : ''}
         ${cfg.hide !== 'important' ? `<button class="btn secondary" data-action="toggle-filter" data-value="importantOnly" aria-pressed="${f.importantOnly}">${icon('star', 'sm star-fill')}Important only</button>` : ''}
         <button class="btn secondary" data-action="toggle-filter" data-value="highOnly" aria-pressed="${f.highOnly}">${icon('alert', 'sm')}High priority only</button>
@@ -822,7 +830,7 @@
     const group = (title, items, isToday) => (items.length ? `
       <section class="group${isToday ? ' is-today' : ''}" aria-label="${esc(title)}">
         <div class="group-header">${isToday ? '<span class="dot"></span>' : ''}<span>${esc(title)}</span><span class="count-pill">${items.length}</span></div>
-        ${items.map((n) => deadlineRow(n, { chip: true })).join('')}
+        <div class="n-list flush">${items.map(noticeItem).join('')}</div>
       </section>` : '');
 
     const subtitle = upcoming.length
@@ -830,7 +838,7 @@
       : 'No upcoming deadlines.';
 
     return `
-      <div class="page-header"><div><h1>Upcoming deadlines</h1><p>${esc(subtitle)}</p></div></div>
+      <div class="page-header"><div><h1>Upcoming deadlines</h1><p>${esc(subtitle)}</p></div>${viewSwitch('deadlines')}</div>
       <div class="chips scroll" role="group" aria-label="Filter by category">
         ${chip('all', 'All categories')}${CATEGORIES.map((c) => chip(c, c)).join('')}
       </div>
@@ -843,7 +851,7 @@
       ${past.length ? `
         <details class="group past"${state.pastOpen ? ' open' : ''}>
           <summary>Past deadlines <span class="count-pill">${past.length}</span>${icon('chevron', 'sm')}</summary>
-          <div class="rows">${past.map((n) => deadlineRow(n, { chip: true })).join('')}</div>
+          <div class="n-list flush">${past.map(noticeItem).join('')}</div>
         </details>` : ''}`;
   }
 
@@ -963,9 +971,30 @@
     if (els.search.value !== state.search) els.search.value = state.search;
     document.title = state.route === 'dashboard' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
     updateThemeButton();
+    renderUserMenu();
     updateBell();
     restoreFocus(focus, els.app);
     maybeNotify();
+  }
+
+  const initials = (name) => esc(String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?');
+  function renderUserMenu() {
+    const wrap = document.getElementById('user-wrap');
+    if (!wrap) return;
+    const p = person();
+    if (!p) { wrap.innerHTML = ''; return; }
+    const open = !!state.menuOpen;
+    wrap.innerHTML = `
+      <button type="button" class="avatar-btn" data-action="user-menu" aria-haspopup="menu" aria-expanded="${open}" aria-label="Account menu">
+        <span class="avatar">${initials(p.name)}</span>${icon('chevron', 'sm')}
+      </button>
+      ${open ? `<div class="user-menu" role="menu">
+        <div class="um-head"><strong>${esc(p.name)}</strong><span>${esc(p.email || 'Guest')}</span>${accountMode() && account.admin ? '<span class="pill admin">Administrator</span>' : ''}</div>
+        <a role="menuitem" href="#notifications">${icon('bell', 'sm')}Notifications</a>
+        <a role="menuitem" href="#calendar">${icon('calendarDays', 'sm')}Calendar</a>
+        <a role="menuitem" href="#preferences">${icon('gear', 'sm')}Settings</a>
+        <button role="menuitem" type="button" data-action="sign-out">${icon('logout', 'sm')}Logout</button>
+      </div>` : ''}`;
   }
 
   function refreshModals() {
@@ -1011,6 +1040,12 @@
   function updateThemeButton() {
     const dark = currentTheme() === 'dark';
     document.querySelectorAll('[data-action="theme-toggle"]').forEach((b) => {
+      if (b.classList.contains('theme-switch')) {
+        b.setAttribute('aria-checked', String(dark));
+        b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+        b.title = dark ? 'Light theme' : 'Dark theme';
+        return;
+      }
       b.innerHTML = icon(dark ? 'sun' : 'moon');
       b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
       b.title = dark ? 'Light theme' : 'Dark theme';
@@ -1640,12 +1675,14 @@
   function onClick(e) {
     // A link inside the phone menu closes the menu, then goes to the page.
     const drawerLink = e.target.closest('.drawer .nav-item');
-    if (drawerLink) {
+    if (drawerLink && !drawerLink.dataset.action) {
       e.preventDefault();
       closeTop();
       go(drawerLink.dataset.nav);
       return;
     }
+    if (state.menuOpen && !e.target.closest('.user-wrap')) { state.menuOpen = false; renderUserMenu(); }
+    else if (state.menuOpen && e.target.closest('.user-menu a, .user-menu button')) { state.menuOpen = false; setTimeout(renderUserMenu, 0); }
     const t = e.target.closest('[data-action]');
     if (!t) return;
     const { action, id, value } = t.dataset;
@@ -1654,6 +1691,8 @@
       case 'toggle-read': toggleRead(id); break;
       case 'toggle-star': toggleStar(id); break;
       case 'toggle-done': toggleDone(id); break;
+      case 'edit-item': openForm(byId(id), captureFocus(document.body, t)); break;
+      case 'user-menu': state.menuOpen = !state.menuOpen; renderUserMenu(); break;
       case 'cal-prev': { const d = new Date(state.cal.y, state.cal.m - 1, 1); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = null; render(); break; }
       case 'cal-next': { const d = new Date(state.cal.y, state.cal.m + 1, 1); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = null; render(); break; }
       case 'cal-today': { const d = new Date(); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = dayKey(d); render(); break; }
@@ -1704,8 +1743,9 @@
     if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/') {
       e.preventDefault();
-      els.search.focus();
-      els.search.select();
+      const box = document.getElementById('dash-search') || document.getElementById('page-search') || els.search;
+      box.focus();
+      box.select();
     } else if (e.key === 'n' || e.key === 'N') {
       e.preventDefault();
       openForm();
@@ -2078,6 +2118,9 @@
       if (e.target.matches('select[data-action="sort"]')) {
         filtersFor(state.route).sort = e.target.value;
         render();
+      } else if (e.target.matches('select[data-action="dash-cat-select"]')) {
+        state.dashCat = e.target.value;
+        render();
       } else if (e.target.matches('select[data-action="dash-sort"]')) {
         state.dashSort = e.target.value;
         render();
@@ -2090,6 +2133,14 @@
     els.search.addEventListener('input', onSearchInput);
     // The search box on the dashboard filters the deadline list in place, without losing focus.
     document.addEventListener('input', (e) => {
+      if (e.target.matches && e.target.matches('#page-search')) {
+        state.search = e.target.value;
+        els.search.value = state.search;
+        render();
+        const box = document.getElementById('page-search');
+        if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+        return;
+      }
       if (!e.target.matches || !e.target.matches('#dash-search')) return;
       state.dashSearch = e.target.value;
       const box = document.getElementById('dash-list');
