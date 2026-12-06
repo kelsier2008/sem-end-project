@@ -50,7 +50,7 @@
         <button class="btn primary add-btn" data-action="add" aria-label="Add notice">
           <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Add notice</span>
         </button>
-        <button class="icon-btn bell" data-action="open-notifications" aria-label="Notifications"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button>
+        <div class="bell-wrap" id="bell-wrap"><button class="icon-btn bell" data-action="bell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button><div id="notif-panel"></div></div>
         <button class="theme-switch" data-action="theme-toggle" role="switch" aria-label="Switch theme"><span class="ts-sun" data-icon="sun"></span><span class="ts-moon" data-icon="moon"></span><span class="ts-thumb"></span></button>
         <div class="user-wrap" id="user-wrap"></div>
       </header>
@@ -67,6 +67,7 @@
   <script src="data.js"></script>
   <script src="firebase-config.js"></script>
   <script src="account.js"></script>
+  <script src="notifications.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -142,6 +142,22 @@
   A.saveNotice = (id, data) => db.collection('notices').doc(id).set(data);
   A.removeNotice = (id) => db.collection('notices').doc(id).delete();
   A.setBlocked = (uid, blocked) => db.doc('users/' + uid).update({ blocked });
+  // ---- Reminders (see notifications.js). Everything is scoped to the signed-in person's own ID. ----
+  A.subscribeNotifSettings = (uid, cb, err) => db.doc('notifSettings/' + uid).onSnapshot((s) => cb(s.exists ? s.data() : {}), err);
+  A.subscribePhone = (uid, cb, err) => db.doc('phones/' + uid).onSnapshot((s) => cb(s.exists ? s.data() : null), err);
+  A.subscribeNotifications = (uid, cb, err) => db.collection('notifications').where('uid', '==', uid).onSnapshot((s) => cb(docs(s)), err);
+  A.saveNotifSettings = (uid, patch) => db.doc('notifSettings/' + uid).set(Object.assign({}, patch, { updatedAt: new Date().toISOString() }), { merge: true });
+  A.setNotifsRead = (ids, read) => {
+    const batch = db.batch();
+    ids.forEach((id) => batch.update(db.doc('notifications/' + id), { read, readAt: read ? new Date().toISOString() : null }));
+    return batch.commit();
+  };
+  A.deleteNotifs = (ids) => {
+    const batch = db.batch();
+    ids.forEach((id) => batch.delete(db.doc('notifications/' + id)));
+    return batch.commit();
+  };
+  A.idToken = () => auth.currentUser.getIdToken();
   A.seedNotices = function (list) {
     const batch = db.batch();
     list.forEach((n) => batch.set(db.collection('notices').doc(n.id), n.data));

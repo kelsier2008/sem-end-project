@@ -104,6 +104,8 @@
     database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
     contrast: '<circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/>',
     keyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
+    whatsapp: '<path d="M3 21l1.65-4.9A8.5 8.5 0 1 1 8 19.4L3 21z"/><path d="M9 9.5c.3 2.4 2.6 4.6 5 5l1-1.2-1.8-.9-.8.7a4 4 0 0 1-1.9-1.9l.7-.8-.9-1.8L9 9.5z"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     exam: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
@@ -307,6 +309,8 @@
     cal: { y: new Date().getFullYear(), m: new Date().getMonth() },
     calSel: null,
     justDone: null,
+    bellOpen: false,
+    nf: { phone: '', code: '', codeSent: false, consent: false, busy: '' },
   };
 
   const byId = (id) => state.notices.find((n) => n.id === id);
@@ -353,7 +357,116 @@
   }
   const unseenAlerts = () => { const seen = readSeen(); return alertList().filter((x) => !seen.has(x.key)); };
 
-  function viewNotifications() {
+
+  // ---- Notification feed ----
+  // With the reminder server connected (and signed in), notifications are the ones the server
+  // stored for this person. Otherwise the app falls back to alerts it works out in the browser.
+  const storedMode = () => accountMode() && !!window.DDNotify && !!DDNotify.server;
+  function notifFeed() {
+    if (storedMode()) {
+      return DDNotify.items.map((x) => ({
+        id: x.id, stored: true, headline: x.headline || 'Reminder', text: x.text || x.title, read: !!x.read,
+        at: x.createdAt, noticeId: x.noticeId, kind: x.kind, cat: x.category,
+      }));
+    }
+    const seen = readSeen();
+    const label = { overdue: 'Overdue', today: 'Due today', soon: 'Coming up' };
+    return alertList().map((x) => ({
+      id: x.key, stored: false, headline: label[x.level], text: `“${x.n.title}”: ${x.dl.rel}`, read: seen.has(x.key),
+      at: x.dl.date.toISOString(), noticeId: x.n.id, kind: x.level, cat: x.n.category,
+    }));
+  }
+  function ago(iso) {
+    const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (!(m >= 0)) return 'Just now';
+    if (m < 1) return 'Just now';
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24);
+    return d === 1 ? 'Yesterday' : `${d} days ago`;
+  }
+  function nfRow(x, compact) {
+    const urgent = x.kind === 'urgent-new' || x.kind === 'overdue' || x.kind === 'today';
+    const acts = x.stored ? `
+      <span class="nf-acts">
+        <button type="button" class="icon-btn sm" data-action="notif-toggle-read" data-id="${esc(x.id)}" aria-label="${x.read ? 'Mark as unread' : 'Mark as read'}" title="${x.read ? 'Mark as unread' : 'Mark as read'}">${icon(x.read ? 'mailOpen' : 'mail', 'sm')}</button>
+        <button type="button" class="icon-btn sm" data-action="notif-clear" data-id="${esc(x.id)}" aria-label="Clear this notification" title="Clear">${icon('x', 'sm')}</button>
+      </span>` : '';
+    return `
+      <div class="nf-row${x.read ? '' : ' is-unread'}${urgent ? ' is-urgent' : ''}${compact ? ' compact' : ''}" data-cat="${esc(x.cat || '')}">
+        <button type="button" class="nf-main" data-action="notif-open" data-id="${esc(x.id)}" data-value="${esc(x.noticeId || '')}">
+          <span class="nf-dot" aria-hidden="true"></span>
+          <span class="nf-body"><span class="nf-head">${esc(x.headline)}</span><span class="nf-text">${esc(x.text)}</span><span class="nf-time">${esc(ago(x.at))}${x.read ? '' : '<span class="sr-only"> (unread)</span>'}</span></span>
+        </button>${acts}
+      </div>`;
+  }
+  function viewStoredNotifications() {
+    const list = notifFeed();
+    const unread = list.filter((x) => !x.read).length;
+    return `
+      <div class="page-header"><div><h1>Notifications</h1><p>${list.length ? `${unread ? `${unread} unread · ` : ''}${plural(list.length, 'notification')}` : 'Reminders will show up here.'}</p></div>
+        <div class="page-actions">
+          <a class="btn secondary" href="#preferences" data-action="notif-settings">${icon('gear', 'sm')}Settings</a>
+          ${unread ? `<button type="button" class="btn secondary" data-action="notif-read-all">${icon('checkCircle', 'sm')}Mark all as read</button>` : ''}
+          ${list.length ? `<button type="button" class="btn secondary" data-action="notif-clear-all">${icon('trash', 'sm')}Clear all</button>` : ''}
+        </div>
+      </div>
+      ${list.length ? `<div class="nf-list panel">${list.map((x) => nfRow(x, false)).join('')}</div>`
+        : emptyState('bell', 'You’re all caught up', 'Deadline reminders and urgent notices are saved here, so you can look back at them any time.', '', true)}`;
+  }
+  function renderBell() {
+    const wrap = document.getElementById('notif-panel');
+    const btn = document.querySelector('.topbar .bell');
+    if (btn) btn.setAttribute('aria-expanded', state.bellOpen ? 'true' : 'false');
+    if (!wrap) return;
+    if (!state.bellOpen || !person()) { wrap.innerHTML = ''; return; }
+    const list = notifFeed();
+    const unread = list.filter((x) => !x.read).length;
+    const stored = storedMode();
+    wrap.innerHTML = `
+      <div class="notif-panel" role="dialog" aria-label="Notifications">
+        <div class="np-head"><strong>Notifications</strong>${unread ? `<span class="count-pill">${unread} new</span>` : ''}
+          <span class="spacer"></span>
+          ${unread ? `<button type="button" class="link-btn" data-action="notif-read-all">Mark all read</button>` : ''}
+          ${stored && list.length ? `<button type="button" class="link-btn" data-action="notif-clear-all">Clear all</button>` : ''}
+        </div>
+        <div class="np-list">
+          ${list.length ? list.slice(0, 8).map((x) => nfRow(x, true)).join('') : `<p class="np-empty">${icon('bell')}<span>You’re all caught up.</span></p>`}
+        </div>
+        <div class="np-foot"><a href="#notifications" data-action="bell-close">View all</a><a href="#preferences" data-action="notif-settings">${icon('gear', 'sm')}Notification settings</a></div>
+      </div>`;
+  }
+  function closeBell() { if (state.bellOpen) { state.bellOpen = false; renderBell(); } }
+
+  // A reminder from the server arrived while the site is open: pop up once, never for old history.
+  const nfToasted = new Set();
+  let nfSeeded = false;
+  function onNotifChange() {
+    if (!account.ready) return;
+    if (DDNotify.itemsLoaded) {
+      const fresh = DDNotify.items.filter((x) => !x.read && !nfToasted.has(x.id));
+      fresh.forEach((x) => nfToasted.add(x.id));
+      if (nfSeeded && fresh.length && !modals.length) {
+        const first = fresh[0];
+        const msg = fresh.length === 1 ? first.text : `${plural(fresh.length, 'new reminder')}, starting with “${first.title}”`;
+        const t = document.createElement('div');
+        t.className = 'toast notif' + (first.kind === 'urgent-new' ? ' urgent' : '');
+        t.innerHTML = `${icon('bell', 'sm')}<span>${esc(msg)}</span><button type="button" data-action="open-notifications">View</button>`;
+        els.toasts.appendChild(t);
+        setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, 8000);
+      }
+      nfSeeded = true;
+    }
+    updateBell();
+    renderBell();
+    // Don't redraw a page the person is typing into (phone number, code).
+    const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('#view input, #view select');
+    if ((state.route === 'notifications' || state.route === 'preferences') && !typing) render();
+  }
+
+  const viewNotifications = () => (storedMode() ? viewStoredNotifications() : viewDerivedNotifications());
+  function viewDerivedNotifications() {
     const list = alertList();
     const fresh = state.notifNew || new Set();
     const row = (x) => {
@@ -385,7 +498,7 @@
   function updateBell() {
     const btn = document.querySelector('.topbar .bell');
     if (!btn) return;
-    const n = unseenAlerts().length;
+    const n = notifFeed().filter((x) => !x.read).length;
     const badge = btn.querySelector('.bell-badge');
     badge.hidden = n === 0;
     badge.textContent = n > 9 ? '9+' : String(n);
@@ -397,6 +510,7 @@
   const toasted = new Set();
   function maybeNotify() {
     if (state.route === 'notifications') document.querySelectorAll('.toast.notif').forEach((t) => t.remove());
+    if (storedMode()) return; // the server's reminders pop up through onNotifChange instead
     if (!person() || state.route === 'notifications' || modals.length) return;
     const fresh = unseenAlerts().filter((x) => !toasted.has(x.key));
     if (!fresh.length) return;
@@ -855,6 +969,79 @@
         </details>` : ''}`;
   }
 
+
+  // ---- Settings: Notifications ----
+  const nfSwitch = (action, on, label, disabled) =>
+    `<button type="button" class="nf-switch" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(label)}" data-action="${action}"${disabled ? ' disabled' : ''}><span class="nf-thumb"></span></button>`;
+  const maskPhone = (p) => (p ? `${p.slice(0, 3)}••• ••${p.slice(-3)}` : '');
+  function notifSettingsHTML() {
+    const N = DDNotify;
+    const f = state.nf;
+    const head = `<div class="panel-header"><span class="tile" data-tone="amber">${icon('bell')}</span><div><h2>Notifications</h2><p>Deadline reminders, urgent alerts and where to get them.</p></div></div>`;
+    if (!accountMode()) {
+      return `<section class="panel settings-panel" id="notif-settings" aria-label="Notifications">${head}<p class="settings-text">Reminders by browser and WhatsApp need an account, so they can be sent to the right person. Alerts still appear on this page while DeadlineDeck is open.</p></section>`;
+    }
+    const v = N.view();
+    const srv = N.server;
+    const loading = srv === null;
+    const noServer = srv === false;
+    const busy = f.busy;
+    const banner = loading ? `<p class="storage-status">Checking the reminder service…</p>`
+      : noServer ? `<p class="storage-status warn">${icon('alert', 'sm')}The reminder service isn’t connected yet, so browser and WhatsApp reminders can’t be sent. You’ll still see alerts here while DeadlineDeck is open.</p>` : '';
+
+    const leads = N.LEAD_CHOICES.map(([m, label]) => `<button type="button" class="chip${v.leadMinutes.includes(m) ? ' is-on' : ''}" data-action="nf-lead" data-value="${m}" aria-pressed="${v.leadMinutes.includes(m)}">${esc(label)}</button>`).join('');
+
+    // Browser notifications
+    const perm = N.permission();
+    let pushNote;
+    if (!N.pushSupported()) pushNote = 'This browser doesn’t support notifications. On iPhone or iPad, add DeadlineDeck to your Home Screen first.';
+    else if (!noServer && !loading && srv && !srv.push) pushNote = 'Browser notifications aren’t set up on the server yet.';
+    else if (perm === 'denied') pushNote = 'Notifications are blocked for this site. Allow them in your browser’s site settings, then turn this on.';
+    else if (v.push && perm === 'granted') pushNote = 'On for this browser. Reminders appear even when DeadlineDeck is closed.';
+    else pushNote = 'Get a reminder on this device even when DeadlineDeck isn’t open. Your browser will ask for permission.';
+    const pushOk = N.pushSupported() && srv && srv.push && perm !== 'denied';
+
+    // WhatsApp
+    const wa = srv && srv.whatsapp;
+    let waBody;
+    if (loading) waBody = '';
+    else if (!wa) waBody = `<p class="nf-note">WhatsApp reminders aren’t set up on the server yet.</p>`;
+    else if (!N.phone) {
+      waBody = `
+        <p class="nf-note">Verify your WhatsApp number first. We’ll send a 6-digit code to it on WhatsApp.</p>
+        <div class="nf-inline"><label class="sr-only" for="nf-phone">WhatsApp number</label>
+          <input class="input" id="nf-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+1 415 555 0123" value="${esc(f.phone)}">
+          <button type="button" class="btn secondary" data-action="nf-phone-send"${busy === 'send' ? ' disabled' : ''}>${f.codeSent ? 'Resend code' : 'Send code'}</button></div>
+        ${f.codeSent ? `<div class="nf-inline"><label class="sr-only" for="nf-code">6-digit code</label>
+          <input class="input" id="nf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" value="${esc(f.code)}">
+          <button type="button" class="btn primary" data-action="nf-phone-verify"${busy === 'verify' ? ' disabled' : ''}>Verify</button></div>` : ''}`;
+    } else {
+      waBody = `
+        <p class="nf-note">${icon('checkCircle', 'sm')}Verified number: <strong>${esc(maskPhone(N.phone.phone))}</strong> <button type="button" class="link-btn" data-action="nf-phone-remove">Remove number</button></p>
+        ${v.disabledReason ? `<p class="storage-status warn">${icon('alert', 'sm')}${esc(v.disabledReason)}</p>` : ''}
+        ${v.whatsapp ? `<p class="nf-note">WhatsApp reminders are <strong>on</strong>. Reply STOP to any reminder to turn them off.</p>
+          <button type="button" class="btn secondary" data-action="nf-wa-off">Turn off WhatsApp reminders</button>`
+          : `<label class="nf-consent"><input type="checkbox" id="nf-consent"${f.consent ? ' checked' : ''}><span>I agree to receive DeadlineDeck deadline reminders on WhatsApp at this number. I can turn them off here or reply STOP at any time.</span></label>
+          <button type="button" class="btn primary" data-action="nf-wa-on"${f.consent ? '' : ' disabled'}>Turn on WhatsApp reminders</button>`}
+        <p class="nf-example"><span>Example message</span>“Your deadline is coming soon! Your Lab report is due on Fri, 11 Dec, 5:00 pm IST. Don’t forget to complete it on time!”</p>`;
+    }
+
+    return `
+      <section class="panel settings-panel nf-settings" id="notif-settings" aria-label="Notifications">
+        ${head}
+        ${banner}
+        <div class="nf-group"><h3>Reminder timing</h3>
+          <div class="chips" role="group" aria-label="When to remind you">${leads}</div>
+          <p class="nf-note">Choose up to four. Times are shown in your time zone (${esc(v.timezone.replace(/_/g, ' '))}).</p></div>
+        <div class="nf-group nf-line"><div><h3>Urgent deadline alerts</h3><p class="nf-note">Alert me as soon as I add a High priority notice, plus an extra reminder 1 hour before it’s due.</p></div>
+          ${nfSwitch('nf-urgent', v.urgent, 'Urgent deadline alerts', false)}</div>
+        <div class="nf-group"><div class="nf-line"><div><h3>${icon('globe', 'sm')} Browser notifications</h3><p class="nf-note">${esc(pushNote)}</p></div>
+          ${nfSwitch('nf-push', v.push && perm === 'granted', 'Browser notifications', !pushOk && !v.push || busy === 'push')}</div>
+          ${v.push && perm === 'granted' ? `<button type="button" class="btn secondary" data-action="nf-push-test"${busy === 'test' ? ' disabled' : ''}>Send a test notification</button>` : ''}</div>
+        <div class="nf-group"><div class="nf-line"><div><h3>${icon('whatsapp', 'sm')} WhatsApp reminders</h3></div></div>${waBody}</div>
+      </section>`;
+  }
+
   function viewSettings() {
     if (accountMode()) return viewSettingsAccount();
     const theme = currentTheme();
@@ -876,6 +1063,7 @@
     return `
       <div class="settings">
         <div class="page-header"><div><h1>Settings</h1><p>Appearance, your saved data, and how this prototype works.</p></div></div>
+        ${notifSettingsHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('database', 'Your data', 'Where your notices, read status and stars are kept.', `
@@ -953,7 +1141,7 @@
   function render() {
     const focus = captureFocus(els.app);
     // Opening Notifications marks everything as seen; the page still labels what was new.
-    if (state.route === 'notifications' && state.shownRoute !== 'notifications') {
+    if (state.route === 'notifications' && state.shownRoute !== 'notifications' && !storedMode()) {
       state.notifNew = new Set(unseenAlerts().map((x) => x.key));
       markAlertsSeen(alertList());
     }
@@ -973,6 +1161,7 @@
     updateThemeButton();
     renderUserMenu();
     updateBell();
+    renderBell();
     restoreFocus(focus, els.app);
     maybeNotify();
   }
@@ -1152,10 +1341,10 @@
   }
 
   // ---- Toasts ----
-  function toast(message) {
+  function toast(message, tone) {
     const t = document.createElement('div');
-    t.className = 'toast';
-    t.innerHTML = `${icon('checkCircle', 'sm')}<span>${esc(message)}</span>`;
+    t.className = 'toast' + (tone === 'error' ? ' urgent' : '');
+    t.innerHTML = `${icon(tone === 'error' ? 'alert' : 'checkCircle', 'sm')}<span>${esc(message)}</span>`;
     els.toasts.appendChild(t);
     setTimeout(() => {
       t.classList.add('out');
@@ -1588,6 +1777,7 @@
         CBAccount.saveNotice(saved.id, toRemote(saved, authorUid)).catch((err) => toast(err && err.code === 'permission-denied' ? 'You don’t have permission to do that.' : 'Couldn’t save. Check your connection.'));
         leave();
         toast(editing ? 'Changes saved' : 'Notice published');
+        if (saved.deadline) setTimeout(suggestReminders, 1200);
         return;
       }
       if (editing) Object.assign(notice, saved);
@@ -1597,6 +1787,20 @@
       leave();
       toast(editing ? 'Changes saved' : 'Notice published');
     });
+  }
+
+  // The moment someone adds a deadline is the natural time to offer reminders (asked once).
+  function suggestReminders() {
+    const N = window.DDNotify;
+    if (!accountMode() || !N || !N.server || !N.server.push || !N.pushSupported() || N.permission() !== 'default' || N.view().push) return;
+    const key = 'deadlinedeck:reminder-offer:' + (account.user ? account.user.uid : '');
+    if (readKey(key)) return;
+    writeKey(key, '1');
+    const t = document.createElement('div');
+    t.className = 'toast notif';
+    t.innerHTML = `${icon('bell', 'sm')}<span>Get a reminder before this is due, even when DeadlineDeck is closed.</span><button type="button" data-action="go-notif-settings">Set up</button>`;
+    els.toasts.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, 12000);
   }
 
   function editFromDetails(id) {
@@ -1672,6 +1876,16 @@
   // ===================================================================
   // Events
   // ===================================================================
+  // Runs a Notifications settings action: shows errors as a pop-up and keeps the button disabled meanwhile.
+  async function nfAct(fn, busyKey) {
+    if (!accountMode() || !DDNotify.uid) return;
+    state.nf.busy = busyKey || '';
+    if (busyKey) render();
+    try { await fn(); } catch (err) {
+      toast(err && err.code === 'permission-denied' ? 'You don’t have permission to do that.' : (err && err.message) || 'Something went wrong. Try again.', 'error');
+    } finally { state.nf.busy = ''; render(); }
+  }
+
   function onClick(e) {
     // A link inside the phone menu closes the menu, then goes to the page.
     const drawerLink = e.target.closest('.drawer .nav-item');
@@ -1681,6 +1895,7 @@
       go(drawerLink.dataset.nav);
       return;
     }
+    if (state.bellOpen && !e.target.closest('.bell-wrap')) closeBell();
     if (state.menuOpen && !e.target.closest('.user-wrap')) { state.menuOpen = false; renderUserMenu(); }
     else if (state.menuOpen && e.target.closest('.user-menu a, .user-menu button')) { state.menuOpen = false; setTimeout(renderUserMenu, 0); }
     const t = e.target.closest('[data-action]');
@@ -1705,6 +1920,52 @@
       case 'delete': deleteNotice(id); break;
       case 'close-modal': requestCloseTop(); break;
       case 'menu': openDrawer(t); break;
+      case 'bell': state.bellOpen = !state.bellOpen; renderBell(); break;
+      case 'bell-close': state.bellOpen = false; renderBell(); break;
+      case 'notif-settings': state.bellOpen = false; renderBell(); setTimeout(() => { const el = document.getElementById('notif-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); break;
+      case 'notif-open': {
+        const f = notifFeed().find((x) => x.id === id);
+        state.bellOpen = false; renderBell();
+        if (f && f.stored && !f.read) DDNotify.markRead([id]).catch(() => {});
+        if (f && !f.stored) markAlertsSeen(alertList());
+        if (value && byId(value)) openDetails(value, captureFocus(document.body, t)); else { render(); }
+        break;
+      }
+      case 'notif-toggle-read': { const f = notifFeed().find((x) => x.id === id); if (f) DDNotify.markRead([id], !f.read).catch(() => toast('Couldn’t update that. Check your connection.', 'error')); break; }
+      case 'notif-clear': DDNotify.remove([id]).catch(() => toast('Couldn’t clear that. Check your connection.', 'error')); break;
+      case 'notif-read-all':
+        if (storedMode()) DDNotify.markRead(notifFeed().filter((x) => !x.read).map((x) => x.id)).catch(() => toast('Couldn’t update that. Check your connection.', 'error'));
+        else { markAlertsSeen(alertList()); render(); }
+        break;
+      case 'notif-clear-all': DDNotify.remove(notifFeed().map((x) => x.id)).then(() => toast('Notifications cleared')).catch(() => toast('Couldn’t clear. Check your connection.', 'error')); break;
+      case 'nf-lead': nfAct(async () => {
+        const m = Number(value);
+        const cur = DDNotify.view().leadMinutes;
+        const next = cur.includes(m) ? cur.filter((x) => x !== m) : cur.concat(m);
+        if (!next.length) { toast('Keep at least one reminder time.', 'error'); return; }
+        if (next.length > 4) { toast('You can choose up to four reminder times.', 'error'); return; }
+        await DDNotify.setLeads(next);
+      }); break;
+      case 'nf-urgent': nfAct(() => DDNotify.save({ urgent: !DDNotify.view().urgent })); break;
+      case 'nf-push': nfAct(async () => {
+        if (DDNotify.view().push && DDNotify.permission() === 'granted') { await DDNotify.disablePush(); toast('Browser notifications turned off'); }
+        else { await DDNotify.enablePush(); toast('Browser notifications turned on'); }
+      }, 'push'); break;
+      case 'nf-push-test': nfAct(async () => { const r = await DDNotify.testPush(); toast(r.ok ? 'Test notification sent' : 'Couldn’t reach this browser. Try turning notifications off and on.', r.ok ? undefined : 'error'); }, 'test'); break;
+      case 'nf-phone-send': nfAct(async () => {
+        await DDNotify.phoneStart(state.nf.phone);
+        state.nf.codeSent = true; state.nf.code = '';
+        toast('Code sent on WhatsApp');
+      }, 'send'); break;
+      case 'nf-phone-verify': nfAct(async () => {
+        await DDNotify.phoneVerify(state.nf.code);
+        state.nf = Object.assign(state.nf, { phone: '', code: '', codeSent: false });
+        toast('Number verified');
+      }, 'verify'); break;
+      case 'nf-phone-remove': nfAct(async () => { await DDNotify.phoneRemove(); state.nf.consent = false; toast('WhatsApp number removed'); }); break;
+      case 'nf-wa-on': nfAct(async () => { if (!state.nf.consent) return; await DDNotify.setWhatsapp(true); state.nf.consent = false; toast('WhatsApp reminders turned on'); }); break;
+      case 'nf-wa-off': nfAct(async () => { await DDNotify.setWhatsapp(false); toast('WhatsApp reminders turned off'); }); break;
+      case 'go-notif-settings': while (modals.length) closeTop({ restore: false }); location.hash = '#preferences'; setTimeout(() => { const el = document.getElementById('notif-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); break;
       case 'open-notifications': while (modals.length) closeTop({ restore: false }); location.hash = '#notifications'; break;
       case 'category': filtersFor(state.route).category = value; render(); break;
       case 'read-filter': filtersFor(state.route).read = value; render(); break;
@@ -1733,6 +1994,7 @@
 
   function onKeydown(e) {
     if (e.key === 'Escape') {
+      if (state.bellOpen && !modals.length) { e.preventDefault(); closeBell(); const b = document.querySelector('.topbar .bell'); if (b) b.focus(); return; }
       if (modals.length) { e.preventDefault(); requestCloseTop(); }
       return;
     }
@@ -1808,6 +2070,9 @@
     state.shownRoute = null;
     state.notifNew = null;
     toasted.clear();
+    nfToasted.clear(); nfSeeded = false;
+    state.bellOpen = false; renderBell();
+    state.nf = { phone: '', code: '', codeSent: false, consent: false, busy: '' };
     state.filters = {};
     state.dashCat = 'all'; state.dashSort = 'deadline'; state.dashSearch = ''; state.calSel = null; state.justDone = null;
     state.dlCategory = 'all';
@@ -1859,8 +2124,13 @@
     CBAccount.setState(account.user.uid, { [kind]: { [id]: value } }).catch(() => toast('Couldn’t save that. Check your connection.'));
   }
 
-  function signOutNow() {
-    if (accountMode()) { CBAccount.signOut().catch(() => {}); return; }
+  async function signOutNow() {
+    if (accountMode()) {
+      // Take this browser off your reminders first, so the next person here never gets them.
+      try { await Promise.race([DDNotify.detachDevice(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* signing out matters more */ }
+      CBAccount.signOut().catch(() => {});
+      return;
+    }
     clearDemoUser();
     showDemoLogin();
   }
@@ -1918,6 +2188,8 @@
       if (gen !== account.gen || !p) return;
       if (p.blocked) { teardownAccount(); showBlocked(); } else account.profile = Object.assign({ uid: user.uid }, p);
     }, onErr));
+    DDNotify.start(user.uid, onNotifChange, onErr);
+    account.unsubs.push(() => DDNotify.stop());
     if (admin) account.unsubs.push(CBAccount.subscribeUsers((list) => { account.users = list; if (account.ready) renderAll(); }, () => {}));
   }
 
@@ -2008,7 +2280,8 @@
       </section>`;
     return `
       <div class="settings">
-        <div class="page-header"><div><h1>Settings</h1><p>Appearance, your account, and shortcuts.</p></div></div>
+        <div class="page-header"><div><h1>Settings</h1><p>Notifications, appearance, your account, and shortcuts.</p></div></div>
+        ${notifSettingsHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('user', 'Your account', 'What you’ve read and starred is saved to your account, and only you can see it.', `
@@ -2115,6 +2388,7 @@
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKeydown);
     document.addEventListener('change', (e) => {
+      if (e.target.id === 'nf-consent') { state.nf.consent = e.target.checked; render(); return; }
       if (e.target.matches('select[data-action="sort"]')) {
         filtersFor(state.route).sort = e.target.value;
         render();
@@ -2133,6 +2407,8 @@
     els.search.addEventListener('input', onSearchInput);
     // The search box on the dashboard filters the deadline list in place, without losing focus.
     document.addEventListener('input', (e) => {
+      if (e.target.id === 'nf-phone') { state.nf.phone = e.target.value; return; }
+      if (e.target.id === 'nf-code') { state.nf.code = e.target.value.replace(/\D/g, '').slice(0, 6); return; }
       if (e.target.matches && e.target.matches('#page-search')) {
         state.search = e.target.value;
         els.search.value = state.search;
