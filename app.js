@@ -575,7 +575,7 @@
       return `<div class="card-grid">${shown.map(noticeCard).join('')}</div>${list.length > shown.length ? `<p class="result-count">Showing ${shown.length} of ${list.length}. <a class="link-btn" href="#deadlines">View all</a></p>` : ''}`;
     }
     if (!state.notices.length) {
-      return emptyState('inbox', 'No notices found', 'Add your first notice and its deadline will show up here.', addButton(), true);
+      return emptyState('inbox', 'No notices found', 'Use Add notice to create your first one. Its deadline will show up here.', '', true);
     }
     if (state.dashSearch.trim() || state.dashCat !== 'all') {
       return emptyState('search', 'No notices found', 'Try a different search or category.', '<button class="btn secondary" data-action="clear-dash">Clear search</button>', true);
@@ -657,7 +657,7 @@
             ${sectionHeader('mine-title', 'Recently added')}
             ${mine.length
               ? `<div class="list">${mine.map((n) => noticeRow(n, `${n.category} · ${fmtPosted(n.publishedAt)}`)).join('')}</div>`
-              : emptyState('pencil', 'Nothing added yet', 'Notices you add appear here, and only you can see them.', addButton('secondary'))}
+              : emptyState('pencil', 'Nothing added yet', 'Notices you add appear here, and only you can see them.')}
           </section>
         </div>
       </div>`;
@@ -691,7 +691,7 @@
     const selDate = new Date(Number(sel.slice(0, 4)), Number(sel.slice(5, 7)) - 1, Number(sel.slice(8, 10)));
     const upcoming = upcomingList(now).slice(0, 5);
     return `
-      <div class="page-header"><div><h1>Calendar</h1><p>Your deadlines, month by month.</p></div>${addButton()}</div>
+      <div class="page-header"><div><h1>Calendar</h1><p>Your deadlines, month by month.</p></div></div>
       <div class="cal">
         <section class="cal-card" aria-label="Month calendar">
           <div class="cal-head">
@@ -745,7 +745,7 @@
         </button>`;
     }).join('');
     return `
-      <div class="page-header"><div><h1>Categories</h1><p>Browse your notices by type.</p></div>${addButton()}</div>
+      <div class="page-header"><div><h1>Categories</h1><p>Browse your notices by type.</p></div></div>
       <div class="cat-grid">${cards}</div>`;
   }
 
@@ -773,7 +773,7 @@
     if (list.length) {
       results = `<div class="card-grid">${list.map(noticeCard).join('')}</div>`;
     } else if (!base.length) {
-      results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, page === 'notices' ? addButton() : '', true);
+      results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, '', true);
     } else {
       results = emptyState('search', 'No notices match', 'Try a different search, or clear the filters to see everything.',
         '<button class="btn secondary" data-action="clear-filters">Clear filters</button>', true);
@@ -782,7 +782,6 @@
     return `
       <div class="page-header">
         <div><h1>${esc(cfg.title)}</h1><p>${esc(cfg.sub)}</p></div>
-        ${addButton()}
       </div>
       <div class="chips scroll" role="group" aria-label="Filter by category">
         ${chip('all', 'All categories')}
@@ -1138,7 +1137,6 @@
         <button class="icon-btn sm" data-action="close-modal" aria-label="Close menu">${icon('x')}</button>
       </div>
       <nav class="nav" aria-label="Main">${navHTML(counts())}</nav>
-      ${addButton('primary block')}
       <div class="storage-note">${storageNoteHTML()}</div>`;
     openModal({ html, variant: 'drawer', label: 'Menu', opener: captureFocus(document.body, opener) });
   }
