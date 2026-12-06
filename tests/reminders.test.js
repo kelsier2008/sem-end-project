@@ -109,6 +109,23 @@ test('urgent notices: alert on creation, and only when urgent alerts are on', as
   assert.equal(all[0].uid, 'alice'); assert.equal(all[0].kind, 'urgent-new');
 });
 
+test('Urgent priority counts as urgent; a notice can bring its own reminder times or none', async () => {
+  await notice('alice', 'urg', { priority: 'urgent', deadline: null, createdAt: inMin(-30) });
+  // 30 min away: the person's default leads (24 h, 1 h) have both passed, but this notice asks for 15 min only.
+  await notice('bob', 'own', { deadline: inMin(30), remindMinutes: [15] });
+  // Same, but "No reminders" for this one.
+  await notice('carl', 'none', { deadline: inMin(30), remindMinutes: [] });
+  const { sender } = fakes();
+  await run(sender);
+  const all = (await db.collection('notifications').get()).docs.map((d) => d.data());
+  assert.deepEqual(all.map((n) => n.uid), ['alice']);            // bob's 15 min lead hasn't arrived; carl opted out
+  assert.equal(all[0].kind, 'urgent-new');
+  await run(sender, new Date(NOW.getTime() + 16 * 60000));       // now 14 min before bob's deadline
+  const later = (await db.collection('notifications').get()).docs.map((d) => d.data()).filter((n) => n.uid === 'bob');
+  assert.equal(later.length, 1);
+  assert.equal(later[0].leadMinutes, 15);
+});
+
 test('times use the person\'s own time zone', async () => {
   const iso = '2026-12-10T12:00:00.000Z';
   assert.match(formatWhen(iso, 'Asia/Kolkata'), /5:30 pm/);

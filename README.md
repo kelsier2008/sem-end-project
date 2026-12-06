@@ -17,11 +17,11 @@ Notices are saved in your browser (localStorage key `campusboard:notices`), so t
 
 ## Accounts and admin (optional)
 
-DeadlineDeck can run with real sign-in: everyone gets their own dashboard (their own read and
-starred notices), every person's notices are private to their own account (enforced by the
-Firestore security rules, so nobody else can read them), and a separate **admin sign-in page**
-(`admin.html`) lets only the owner in to see everyone who signed up and block people. The owner can manage
-people but cannot read anyone's notices.
+DeadlineDeck can run with real sign-in: everyone gets their own Notices page, every person's notices are private to their own account
+(enforced by the Firestore security rules, so nobody else can read them), and administrators sign in
+the normal way and open the **Admin Console** from the profile menu (or Settings) to see everyone who
+signed up and block people. There is no public admin login: the server decides who is an administrator.
+Administrators can manage people but cannot read anyone's notices.
 
 It uses Firebase (free plan). The login page is shown first every time the app is opened (a sign-in lasts only until the
 tab is closed). Until `firebase-config.js` is filled in, people create an account and sign in with that exact email and
@@ -39,8 +39,8 @@ Google's servers, so they can't be bypassed by editing the website in a browser.
 | `styles.css` | All styling, light and dark colours, tablet and phone layouts |
 | `data.js` | The 13 sample notices, dated relative to today |
 | `app.js` | All app logic: saving, pages, popups, the form and its checks |
-| `account.js` | Sign-in, sign-up, the admin sign-in page, and all database calls (only active with accounts on) |
-| `admin.html` | The admin sign-in page |
+| `account.js` | Sign-in, sign-up, sign-in, sign-up and all database calls (only active with accounts on) |
+| `admin.html` | Redirects to the Admin Console (`#admin`) |
 | `firebase-config.js` | Your Firebase settings (empty = demo mode) |
 | `firestore.rules` | Server-side security rules |
 | `SETUP-ACCOUNTS.md` | Step-by-step guide to turn accounts on |

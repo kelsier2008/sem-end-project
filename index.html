@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DeadlineDeck</title>
   <meta name="description" content="Stay updated. Never miss a deadline. Your campus announcements, all in one place.">
-  <meta name="theme-color" content="#f0ebdd">
+  <meta name="theme-color" content="#F7F4EC">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,26 +29,25 @@
   <div class="app" id="app">
     <!-- Sidebar (desktop), icon rail (tablet). Phones use the drawer instead. -->
     <aside class="sidebar" aria-label="Sidebar">
-      <a class="logo" href="#dashboard" aria-label="DeadlineDeck, go to dashboard">
+      <a class="logo" href="#notices" aria-label="DeadlineDeck, go to notices">
         <span class="logo-mark"><svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg></span>
         <span class="logo-text">DeadlineDeck</span>
       </a>
       <nav class="nav" id="sidebar-nav" aria-label="Main"></nav>
       <div class="storage-note" hidden></div>
-      <svg class="side-art" viewBox="0 0 260 200" aria-hidden="true"><defs><linearGradient id="bk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9b877"/><stop offset="1" stop-color="#c79f58"/></linearGradient></defs><ellipse cx="130" cy="176" rx="118" ry="16" fill="#efd9a7" opacity=".7"/><rect x="62" y="132" width="150" height="26" rx="4" fill="url(#bk)" stroke="#a8803f" stroke-width="1.5"/><rect x="72" y="106" width="130" height="26" rx="4" fill="#e6cf9c" stroke="#a8803f" stroke-width="1.5"/><rect x="82" y="82" width="112" height="24" rx="4" fill="#d3ad66" stroke="#a8803f" stroke-width="1.5"/><path d="M70 145h135M80 119h115M90 94h96" stroke="#a8803f" stroke-width="1" opacity=".5"/><path d="M52 150C28 118 38 70 78 30c10 38 6 70-26 120z" fill="#d8bd7e" opacity=".85"/><path d="M52 150C50 112 60 70 78 30" fill="none" stroke="#a8803f" stroke-width="1.4"/><path d="M40 156C18 140 14 112 22 86c22 22 28 44 18 70z" fill="#e9d4a0" opacity=".9"/><path d="M92 36c22 10 36 30 38 56-26-8-40-28-38-56z" fill="#e2c88a" opacity=".8"/></svg>
     </aside>
 
     <div class="main">
       <header class="topbar">
         <button class="icon-btn only-mobile" data-action="menu" aria-label="Open menu"><span data-icon="menu"></span></button>
-        <a class="logo-mark only-mobile" href="#dashboard" aria-label="DeadlineDeck, go to dashboard"><svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg></a>
+        <a class="logo-mark only-mobile" href="#notices" aria-label="DeadlineDeck, go to notices"><svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg></a>
         <div class="search" role="search" hidden>
           <label class="sr-only" for="search">Search notices</label>
           <input id="search" type="search" placeholder="Search notices" autocomplete="off" spellcheck="false">
         </div>
         <span class="spacer"></span>
-        <button class="btn primary add-btn" data-action="add" aria-label="Add notice">
-          <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Add notice</span>
+        <button class="btn primary add-btn" data-action="add" aria-label="Create notice">
+          <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Create Notice</span>
         </button>
         <div class="bell-wrap" id="bell-wrap"><button class="icon-btn bell" data-action="bell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button><div id="notif-panel"></div></div>
         <button class="theme-switch" data-action="theme-toggle" role="switch" aria-label="Switch theme"><span class="ts-sun" data-icon="sun"></span><span class="ts-moon" data-icon="moon"></span><span class="ts-thumb"></span></button>

@@ -1,5 +1,5 @@
 /*
- * DeadlineDeck accounts: sign-in, sign-up, the admin sign-in page, and every call to the
+ * DeadlineDeck accounts: sign-in, sign-up, and every call to the
  * shared database. app.js talks to Firebase only through window.CBAccount.
  *
  * Demo mode: when firebase-config.js has no apiKey, CBAccount.enabled is false and none
@@ -212,9 +212,9 @@
         <h1>Stay updated.<br>Never miss a deadline.</h1>
         <p>Every class announcement and deadline, in one place.</p>
         <ul>
-          <li>${icon('bell')}<span>Your own unread list. What you read stays yours.</span></li>
-          <li>${icon('star')}<span>Star the notices that matter to you.</span></li>
-          <li>${icon('cal')}<span>See what’s due today, this week, and later.</span></li>
+          <li>${icon('bell')}<span>Write your own notices. They stay private to you.</span></li>
+          <li>${icon('star')}<span>Give each one a category and a priority.</span></li>
+          <li>${icon('cal')}<span>Get a reminder before it’s due.</span></li>
         </ul>
       </aside>`;
   }
@@ -234,7 +234,7 @@
 
   /*
    * Sign-in / sign-up / reset-password card.
-   * opts.admin: show the administrator version (no sign-up, restricted wording).
+   * There is no administrator login here: admins sign in like everyone else and open the Admin Console from their profile menu.
    */
 
   // ---- Accounts kept in this browser (used until a Firebase project is connected) ----
@@ -268,16 +268,14 @@
   };
 
   A.mountLogin = function (root, opts = {}) {
-    const admin = !!opts.admin;
     const demo = !!opts.demo; // demo mode: no real accounts yet, so nothing is checked
     let view = 'in'; // 'in' | 'up' | 'reset'
     let busy = false;
 
     function copy() {
-      if (admin) return { title: 'Administrator sign-in', sub: 'Restricted area. Only the project owner can sign in here.' };
-      if (view === 'up') return { title: 'Create your account', sub: demo ? 'Your account is saved in this browser. Use the same email and password to sign in.' : 'It takes a minute. You’ll get your own dashboard.' };
+      if (view === 'up') return { title: 'Create your account', sub: demo ? 'Your account is saved in this browser. Use the same email and password to sign in.' : 'It takes a minute. You’ll get your own private notices.' };
       if (view === 'reset') return { title: 'Reset your password', sub: 'Enter your email and we’ll send you a link to choose a new one.' };
-      return { title: 'Welcome back', sub: 'Sign in to see your dashboard.' };
+      return { title: 'Welcome back', sub: 'Sign in to see your notices.' };
     }
 
     function formHTML() {
@@ -314,15 +312,14 @@
     function render() {
       const c = copy();
       root.innerHTML = `
-        <div class="auth-shell${admin ? ' is-admin' : ''}">
-          ${admin ? '' : brandPanel()}
+        <div class="auth-shell">
+          ${brandPanel()}
           <main class="auth-main">
             <div class="auth-card">
-              ${admin ? `<div class="auth-lock">${icon('lock', 26)}</div>` : `
               <div class="auth-tabs" role="tablist" aria-label="Account">
                 <button type="button" role="tab" data-auth="view" data-view="in" aria-selected="${view !== 'up'}">Sign in</button>
                 <button type="button" role="tab" data-auth="view" data-view="up" aria-selected="${view === 'up'}">Create account</button>
-              </div>`}
+              </div>
               <h2 id="auth-title" class="auth-title">${c.title}</h2>
               <p class="auth-sub">${c.sub}</p>
               <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
@@ -331,8 +328,6 @@
               ${demo ? '' : '<div class="auth-or"><span>or</span></div>'}
               ${demo ? '' : `<button type="button" class="btn secondary block auth-google" data-auth="google">${GOOGLE}<span>Continue with Google</span></button>`}
 `}
-              ${admin ? '<p class="auth-foot"><a href="./">← Back to DeadlineDeck</a></p>'
-                : '<p class="auth-foot">Are you the administrator? <a href="admin.html' + esc(location.search) + '">Admin sign-in</a></p>'}
             </div>
           </main>
         </div>`;
@@ -459,39 +454,4 @@
     root.onsubmit = null;
   };
 
-  // ===================================================================
-  // The administrator sign-in page (admin.html)
-  // ===================================================================
-  A.runAdminPage = function (root) {
-    let gen = 0;
-    root.hidden = false;
-    A.mountMessage(root, { tone: 'loading', title: 'Loading…', text: '' });
-    A.load().then(() => {
-      A.onAuth(async (user) => {
-        const mine = ++gen;
-        if (!user) { A.mountLogin(root, { admin: true }); return; }
-        A.mountMessage(root, { tone: 'loading', title: 'Checking your access…', text: '' });
-        const ok = await A.isAdmin(user);
-        if (mine !== gen) return;
-        if (ok) {
-          location.replace('./' + location.search + '#admin');
-          return;
-        }
-        A.mountMessage(root, {
-          tone: 'warn',
-          title: 'This account isn’t an administrator',
-          text: `You’re signed in as ${user.email || 'this account'}, but it doesn’t have admin access.`,
-          extra: `
-            <div class="auth-uid">
-              <span>Your account ID</span>
-              <code id="uid-code">${esc(user.uid)}</code>
-            </div>
-            <p class="auth-help">Setting this site up yourself? In the Firebase console, open Firestore Database, create a collection called <code>admins</code>, and add a document whose ID is the account ID above. Then sign in again.</p>`,
-          button: { action: 'out', label: 'Sign out', onClick: () => A.signOut() },
-        });
-      });
-    }).catch(() => {
-      A.mountMessage(root, { tone: 'warn', title: 'Can’t reach the sign-in service', text: 'Check your internet connection and reload the page.' });
-    });
-  };
 })();

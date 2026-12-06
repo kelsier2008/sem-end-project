@@ -3,7 +3,7 @@
  *
  * How it fits together:
  *   1. Notices live in `state.notices` and are saved to localStorage (key: campusboard:notices).
- *   2. The URL hash picks the page (#dashboard, #notices, #important, #unread, #deadlines, #preferences).
+ *   2. The URL hash picks the page (#notices, #deadlines, #completed, #calendar, #preferences, #admin).
  *   3. `render()` rebuilds the sidebar counts and the current page from state.
  *   4. Clicks are handled in one place (the `click` listener near the bottom) using data-action attributes.
  *   5. Dialogs (details, add/edit form, confirm, phone menu) share one small modal system.
@@ -18,8 +18,26 @@
   const THEME_KEY = 'campusboard:theme';
   const HINT_BASE = 'campusboard:hint-dismissed';
 
-  const CATEGORIES = ['Exams', 'Assignments', 'Events', 'Fees'];
-  const CATEGORY_ICON = { Exams: 'exam', Assignments: 'clipboard', Events: 'calendarDays', Fees: 'rupee' };
+  const CATEGORIES = ['Assignments', 'Examinations', 'Projects', 'Practical Work', 'Presentations', 'Workshops', 'Events',
+    'Club Activities', 'Competitions', 'Fees and Payments', 'Registration', 'Important Reminders', 'Personal Tasks', 'Other'];
+  // Notices saved before the longer category list keep working: the old names map to the new ones.
+  const LEGACY_CATEGORY = { Exams: 'Examinations', Fees: 'Fees and Payments' };
+  // Subtle category colours: muted tones that sit next to the cream, gold and sage palette.
+  const CAT_COLOR = {
+    'Assignments': '#C9A227', 'Examinations': '#B0624F', 'Projects': '#6F8F72', 'Practical Work': '#7A9A8C',
+    'Presentations': '#9C7BA6', 'Workshops': '#C98B4C', 'Events': '#5F87A8', 'Club Activities': '#A67C52',
+    'Competitions': '#B5667A', 'Fees and Payments': '#8C8A3E', 'Registration': '#6B7FA8', 'Important Reminders': '#C0753A',
+    'Personal Tasks': '#8A9A5B', 'Other': '#8B867A',
+  };
+  // Categories about something that happens on a date (they read "Starts in…", not "Due in…").
+  const EVENT_LIKE = ['Events', 'Workshops', 'Club Activities', 'Competitions'];
+  const isEventLike = (n) => EVENT_LIKE.includes(n.category);
+  const catStyle = (cat) => `style="--cat:${CAT_COLOR[cat] || CAT_COLOR.Other}"`;
+  // Stored values: low, normal (shown as Medium, so older notices stay valid), high, urgent.
+  const PRIORITIES = [['low', 'Low'], ['normal', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']];
+  const PRIORITY_LABEL = { low: 'Low', normal: 'Medium', high: 'High', urgent: 'Urgent' };
+  const PRIORITY_RANK = { low: 0, normal: 1, high: 2, urgent: 3 };
+  const LEAD_OPTIONS = [[1440, '1 day before'], [180, '3 hours before'], [60, '1 hour before'], [30, '30 minutes before'], [15, '15 minutes before']];
   const LIMITS = { title: 120, summary: 200, body: 5000, department: 60, author: 60, linkLabel: 40, linkUrl: 500 };
 
   const DAY_MS = 86400000;
@@ -30,43 +48,28 @@
 
   // Pages, in sidebar order. `count` adds a live number badge.
   const ROUTES = {
-    dashboard: { label: 'Overview', icon: 'home' },
-    notices: { label: 'All Notices', icon: 'listBox' },
+    notices: { label: 'Notices', icon: 'listBox' },
     deadlines: { label: 'Upcoming', icon: 'clock', count: (c) => c.upcoming },
     calendar: { label: 'Calendar', icon: 'calendarDays', nav: false },
     completed: { label: 'Completed', icon: 'checkCircle' },
-    categories: { label: 'Categories', icon: 'grid' },
     notifications: { label: 'Notifications', icon: 'bell', count: (c) => c.notif, nav: false },
-    important: { label: 'Important', icon: 'star', nav: false },
-    unread: { label: 'Unread', icon: 'mail', nav: false },
     preferences: { label: 'Settings', icon: 'gear' },
   };
+  // Links from older versions (Overview, All Notices, Categories…) land on the one Notices page.
+  const ROUTE_ALIAS = { dashboard: 'notices', all: 'notices', categories: 'notices', important: 'notices', unread: 'notices', '': 'notices' };
 
-  // Feed pages share one layout; Important and Unread hide the filter they already apply.
+  // The Notices and Completed pages share one layout.
   const FEEDS = {
     notices: {
-      title: 'All notices',
-      sub: 'Every notice in your workspace, in one place.',
+      title: 'Notices',
+      emptyIcon: 'inbox', emptyTitle: 'No notices yet', emptyText: 'Create your first notice to get started.',
       base: () => true,
-      emptyIcon: 'inbox', emptyTitle: 'No notices found', emptyText: 'Add your first notice to get started.',
     },
     completed: {
       title: 'Completed',
       sub: 'Notices you’ve marked as done.',
       base: (n) => n.done,
       emptyIcon: 'checkCircle', emptyTitle: 'Nothing completed yet', emptyText: 'Mark a notice complete and it will be kept here.',
-    },
-    important: {
-      title: 'Important',
-      sub: 'Notices you’ve starred, kept in one place.',
-      base: (n) => n.starred, hide: 'important',
-      emptyIcon: 'star', emptyTitle: 'No important notices yet', emptyText: 'Tap the star on any notice to keep it here.',
-    },
-    unread: {
-      title: 'Unread',
-      sub: 'Notices you haven’t opened yet.',
-      base: (n) => !n.read, hide: 'read',
-      emptyIcon: 'checkCircle', emptyTitle: 'You’re all caught up', emptyText: 'There are no unread notices right now.',
     },
   };
 
@@ -181,7 +184,7 @@
   function deadlineInfo(n, now = new Date()) {
     if (!n.deadline) return null;
     const date = new Date(n.deadline);
-    const isEvent = n.category === 'Events';
+    const isEvent = isEventLike(n);
     const past = date.getTime() < now.getTime();
     const days = dayDiff(now, date);
     let rel;
@@ -220,8 +223,9 @@
       title: str(n.title, LIMITS.title),
       summary: str(n.summary, LIMITS.summary),
       body: str(n.body, LIMITS.body),
-      category: CATEGORIES.includes(n.category) ? n.category : 'Exams',
-      priority: n.priority === 'high' ? 'high' : 'normal',
+      category: CATEGORIES.includes(LEGACY_CATEGORY[n.category] || n.category) ? (LEGACY_CATEGORY[n.category] || n.category) : 'Other',
+      priority: PRIORITY_LABEL[n.priority] ? n.priority : 'normal',
+      remindMinutes: Array.isArray(n.remindMinutes) ? n.remindMinutes.filter((m) => Number.isFinite(m) && m >= 5 && m <= 10080).slice(0, 4) : null,
       department: str(n.department, LIMITS.department),
       author: str(n.author, LIMITS.author),
       publishedAt: date(n.publishedAt) || new Date().toISOString(),
@@ -297,15 +301,12 @@
   // ===================================================================
   const state = {
     notices: [],
-    route: 'dashboard',
+    route: 'notices',
     search: '',
-    filters: {}, // one filter set per feed page
+    filters: {}, // one filter set per page (Notices, Completed)
     dlCategory: 'all',
     pastOpen: false,
     menuOpen: false,
-    dashCat: 'all',
-    dashSort: 'deadline',
-    dashSearch: '',
     cal: { y: new Date().getFullYear(), m: new Date().getMonth() },
     calSel: null,
     justDone: null,
@@ -347,7 +348,7 @@
       const dl = deadlineInfo(n, now);
       let level = null;
       if (dl.past) {
-        if (n.category !== 'Events' && now.getTime() - dl.date.getTime() <= 2 * 86400000) level = 'overdue';
+        if (!isEventLike(n) && now.getTime() - dl.date.getTime() <= 2 * 86400000) level = 'overdue';
       } else if (dl.days === 0) level = 'today';
       else if (dl.days <= 3) level = 'soon';
       if (level) out.push({ n, dl, level, key: `${n.id}:${level}:${n.deadline}` });
@@ -527,6 +528,11 @@
   }
 
   const SORTS = {
+    // Due date: soonest first; notices without a due date go last.
+    due: (a, b) => (a.deadline ? ms(a.deadline) : Infinity) - (b.deadline ? ms(b.deadline) : Infinity) || ms(b.createdAt) - ms(a.createdAt),
+    dueLate: (a, b) => (b.deadline ? ms(b.deadline) : -Infinity) - (a.deadline ? ms(a.deadline) : -Infinity) || ms(b.createdAt) - ms(a.createdAt),
+    created: (a, b) => ms(b.createdAt) - ms(a.createdAt),
+    createdOld: (a, b) => ms(a.createdAt) - ms(b.createdAt),
     newest: (a, b) => ms(b.publishedAt) - ms(a.publishedAt) || ms(b.createdAt) - ms(a.createdAt),
     oldest: (a, b) => ms(a.publishedAt) - ms(b.publishedAt) || ms(a.createdAt) - ms(b.createdAt),
     // Upcoming deadlines first (nearest first), then past ones, then notices without a deadline.
@@ -545,23 +551,18 @@
   function matchesSearch(n, query) {
     const q = query.trim().toLowerCase();
     if (!q) return true;
-    const haystack = [n.title, n.summary, n.body, n.department, n.author, n.category].join(' ').toLowerCase();
+    const haystack = [n.title, n.summary, n.body, n.category, PRIORITY_LABEL[n.priority]].join(' ').toLowerCase();
     return q.split(/\s+/).every((word) => haystack.includes(word));
   }
 
   function filtersFor(page) {
-    if (!state.filters[page]) state.filters[page] = { category: 'all', read: 'all', importantOnly: false, highOnly: false, sort: 'newest' };
+    if (!state.filters[page]) state.filters[page] = { category: 'all', priority: 'all', status: 'all', sort: 'due' };
     return state.filters[page];
   }
 
   // ===================================================================
   // Small UI pieces (return HTML strings)
   // ===================================================================
-  function starButton(n) {
-    const label = n.starred ? `Remove “${n.title}” from important` : `Star “${n.title}” as important`;
-    return `<button class="star-btn" data-action="toggle-star" data-id="${esc(n.id)}" aria-pressed="${n.starred}" aria-label="${esc(label)}" title="${n.starred ? 'Starred' : 'Star as important'}">${icon('star')}</button>`;
-  }
-
   function deadlinePill(n, { strong = false, iconName = 'clock' } = {}) {
     const dl = deadlineInfo(n);
     if (!dl) return '';
@@ -569,56 +570,49 @@
     return `<div class="${cls}">${icon(iconName, 'xs')}<span>${esc(dl.rel)} · ${esc(fmtDateTime(dl.date))}</span></div>`;
   }
 
-  function doneButton(n) {
-    const label = n.done ? `Mark “${n.title}” as not complete` : `Mark “${n.title}” as complete`;
-    return `<button class="text-btn done-btn" data-action="toggle-done" data-id="${esc(n.id)}" aria-pressed="${n.done}" aria-label="${esc(label)}">${icon('checkCircle', 'xs')}${n.done ? 'Completed' : 'Mark complete'}</button>`;
-  }
-
-  const CAT_LABEL = { Exams: 'Exam', Assignments: 'Assignment', Events: 'Event', Fees: 'Fee' };
+  const leadLabel = (m) => (LEAD_OPTIONS.find((x) => x[0] === m) || [m, m % 60 === 0 ? `${m / 60} hours before` : `${m} minutes before`])[1];
   const shortDate = (d) => `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 
   function statusOf(n, now = new Date()) {
     if (n.done) return { cls: 'done', label: 'Completed' };
-    if (n.priority === 'high') return { cls: 'imp', label: 'Important' };
     const dl = n.deadline ? deadlineInfo(n, now) : null;
-    if (dl && dl.past) return { cls: 'late', label: n.category === 'Events' ? 'Past' : 'Overdue' };
-    if (dl && dl.days <= 3) return { cls: 'soon', label: 'Due Soon' };
+    if (dl && dl.past) return { cls: 'late', label: isEventLike(n) ? 'Past' : 'Overdue' };
+    if (dl && dl.days <= 3) return { cls: 'soon', label: 'Due soon' };
     if (dl) return { cls: 'up', label: 'Upcoming' };
-    return { cls: 'none', label: 'No deadline' };
+    return { cls: 'none', label: 'No due date' };
   }
 
-  // One notice as a clean list row: category, title and description, date, status, actions.
+  const priorityBadge = (n) => `<span class="pr-badge p-${esc(n.priority)}">${esc(PRIORITY_LABEL[n.priority])}</span>`;
+
+  // One notice as a compact card: category, title, short description, due date, priority, status.
   function noticeItem(n) {
     const id = esc(n.id);
     const st = statusOf(n);
-    const when = n.deadline ? new Date(n.deadline) : null;
-    const editable = n.source === 'user';
-    const cls = ['n-item', st.cls === 'soon' ? 'is-hot' : '', n.done ? 'is-done' : '', n.read ? '' : 'is-unread', state.justDone === n.id ? 'just-done' : ''].filter(Boolean).join(' ');
+    const dl = n.deadline ? deadlineInfo(n) : null;
+    const desc = n.summary || n.body;
+    const hot = !n.done && (n.priority === 'urgent' || n.priority === 'high');
+    const cls = ['nt-card', hot ? 'is-hot' : '', n.priority === 'urgent' && !n.done ? 'is-urgent' : '', n.done ? 'is-done' : '', st.cls === 'late' ? 'is-late' : '', state.justDone === n.id ? 'just-done' : ''].filter(Boolean).join(' ');
     const title = esc(n.title);
     return `
-      <article class="${cls}" data-cat="${esc(n.category)}">
-        <span class="n-cat">${esc(CAT_LABEL[n.category] || n.category)}</span>
-        <div class="n-main">
-          <h3 class="n-title"><button data-action="open" data-id="${id}">${title}</button></h3>
-          ${n.summary ? `<p class="n-sum">${esc(n.summary)}</p>` : ''}
+      <article class="${cls}" ${catStyle(n.category)}>
+        <button type="button" class="nt-check${n.done ? ' on' : ''}" data-action="toggle-done" data-id="${id}" aria-pressed="${n.done}" aria-label="${esc(n.done ? `Mark ${n.title} as not complete` : `Mark ${n.title} as complete`)}" title="${n.done ? 'Completed. Click to undo' : 'Mark complete'}">${icon('check', 'sm')}</button>
+        <div class="nt-main">
+          <div class="nt-top">
+            <span class="nt-cat"><i aria-hidden="true"></i>${esc(n.category)}</span>
+            ${priorityBadge(n)}
+          </div>
+          <h3 class="nt-title"><button type="button" data-action="open" data-id="${id}">${title}</button></h3>
+          ${desc ? `<p class="nt-desc">${esc(desc)}</p>` : ''}
+          <div class="nt-meta">
+            <span class="nt-due${dl && dl.past && !n.done ? ' is-late' : ''}${dl && !dl.past && dl.days <= 1 && !n.done ? ' is-soon' : ''}">${icon('calendarDays', 'xs')}${dl ? `${esc(dl.rel)} · ${esc(fmtDate(dl.date))}` : 'No due date'}</span>
+            <span class="nt-status s-${st.cls}">${esc(st.label)}</span>
+          </div>
         </div>
-        <span class="n-date" title="${when ? 'Deadline' : 'Posted'}">${icon('calendarDays', 'sm')}<span>${esc(shortDate(when || new Date(n.publishedAt)))}</span></span>
-        <span class="n-badge b-${st.cls}">${esc(st.label)}</span>
-        <div class="n-actions">
-          <button class="round-btn${n.done ? ' on' : ''}" data-action="toggle-done" data-id="${id}" aria-pressed="${n.done}" aria-label="${esc(n.done ? `Mark ${n.title} as not complete` : `Mark ${n.title} as complete`)}" title="${n.done ? 'Completed' : 'Mark complete'}">${icon('check', 'sm')}</button>
-          ${editable ? `<button class="round-btn" data-action="edit-item" data-id="${id}" aria-label="Edit ${title}" title="Edit">${icon('pencil', 'sm')}</button>
-          <button class="round-btn" data-action="delete" data-id="${id}" aria-label="Delete ${title}" title="Delete">${icon('trash', 'sm')}</button>` : `<button class="round-btn" data-action="open" data-id="${id}" aria-label="View ${title}" title="View details">${icon('arrowRight', 'sm')}</button>`}
+        <div class="nt-actions">
+          ${n.source === 'user' ? `<button type="button" class="round-btn" data-action="edit-item" data-id="${id}" aria-label="Edit ${title}" title="Edit">${icon('pencil', 'sm')}</button>
+          <button type="button" class="round-btn" data-action="delete" data-id="${id}" aria-label="Delete ${title}" title="Delete">${icon('trash', 'sm')}</button>` : `<button type="button" class="round-btn" data-action="open" data-id="${id}" aria-label="View ${title}" title="View details">${icon('arrowRight', 'sm')}</button>`}
         </div>
       </article>`;
-  }
-
-  function noticeRow(n, meta) {
-    return `
-      <button class="row" data-action="open" data-id="${esc(n.id)}">
-        <span class="tile" data-cat="${esc(n.category)}">${icon(CATEGORY_ICON[n.category], 'sm')}</span>
-        <span class="row-text"><span class="row-title">${esc(n.title)}</span><span class="row-meta">${esc(meta)}</span></span>
-        ${n.read ? '' : '<span class="unread-dot" aria-hidden="true"></span><span class="sr-only">Unread</span>'}
-      </button>`;
   }
 
   function deadlineRow(n, { withCategory = false, chip = false } = {}) {
@@ -626,10 +620,10 @@
     const d = dl.date;
     const meta = `${dl.rel} · ${fmtTime(d)}${withCategory ? ` · ${n.category}` : ''}`;
     return `
-      <button class="row dl${dl.past ? ' is-past' : ''}" data-cat="${esc(n.category)}" data-action="open" data-id="${esc(n.id)}">
+      <button class="row dl${dl.past ? ' is-past' : ''}" ${catStyle(n.category)} data-action="open" data-id="${esc(n.id)}">
         <span class="date-tile" aria-hidden="true"><span class="m">${MONTHS[d.getMonth()].toUpperCase()}</span><span class="d">${d.getDate()}</span></span>
         <span class="row-text"><span class="row-title">${esc(n.title)}</span><span class="row-meta">${esc(meta)}</span></span>
-        ${chip ? `<span class="chip" data-cat="${esc(n.category)}">${esc(n.category)}</span>` : ''}
+        ${chip ? `<span class="chip" ${catStyle(n.category)}>${esc(n.category)}</span>` : ''}
       </button>`;
   }
 
@@ -647,7 +641,7 @@
     const keys = Object.keys(ROUTES).filter((k) => ROUTES[k].nav !== false && k !== 'preferences');
     const item = (key) => {
       const r = ROUTES[key];
-      const active = state.route === key || (key === 'notices' && ['important', 'unread'].includes(state.route)) || (key === 'deadlines' && state.route === 'calendar');
+      const active = state.route === key || (key === 'deadlines' && state.route === 'calendar');
       const count = r.count ? r.count(c) : 0;
       return `
         <a class="nav-item${active ? ' is-active' : ''}" href="#${key}" data-nav="${key}" ${active ? 'aria-current="page"' : ''} title="${esc(r.label)}">
@@ -662,20 +656,13 @@
   // Phone: a bottom tab bar with the pages used most, plus a "More" button for the full menu.
   function tabbarHTML() {
     const tab = (key, label, ic) => `<a href="#${key}" data-nav="${key}" class="${state.route === key ? 'is-active' : ''}" ${state.route === key ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
-    return `${tab('dashboard', 'Overview', 'grid')}${tab('notices', 'Notices', 'inbox')}${tab('deadlines', 'Upcoming', 'calendarClock')}${tab('calendar', 'Calendar', 'calendarDays')}
+    return `${tab('notices', 'Notices', 'listBox')}${tab('deadlines', 'Upcoming', 'calendarClock')}${tab('completed', 'Completed', 'checkCircle')}${tab('preferences', 'Settings', 'gear')}
       <button type="button" data-action="menu" aria-label="More">${icon('more')}<span>More</span></button>`;
   }
 
   // ===================================================================
   // Pages
   // ===================================================================
-  function summaryText(unread, soon) {
-    if (!unread && !soon) return 'You’re all caught up: no unread notices and no deadlines in the next three days.';
-    const a = unread ? plural(unread, 'unread notice') : 'no unread notices';
-    const b = soon ? `${plural(soon, 'deadline')} in the next three days` : 'no deadlines in the next three days';
-    return `You have ${a} and ${b}.`;
-  }
-
   function statCard(href, iconName, value, label, hint, tone) {
     return `
       <a class="stat" href="${href}" data-tone="${tone}">
@@ -687,96 +674,6 @@
   }
 
   const SOON_DAYS = 3;
-
-  function dashList(now = new Date()) {
-    const q = state.dashSearch;
-    const cat = state.dashCat;
-    const list = upcomingList(now).filter((n) => matchesSearch(n, q) && (cat === 'all' || n.category === cat));
-    if (state.dashSort === 'newest') list.sort(SORTS.newest);
-    else if (state.dashSort === 'priority') list.sort((x, y) => (y.priority === 'high') - (x.priority === 'high') || ms(x.deadline) - ms(y.deadline));
-    return list;
-  }
-
-  function dashListHTML() {
-    const now = new Date();
-    const list = dashList(now);
-    if (list.length) {
-      const shown = list.slice(0, 6);
-      return `<div class="n-list">${shown.map(noticeItem).join('')}</div>${list.length > shown.length ? `<p class="result-count">Showing ${shown.length} of ${list.length}. <a class="link-btn" href="#deadlines">View all</a></p>` : ''}`;
-    }
-    if (!state.notices.length) {
-      return emptyState('inbox', 'No notices found', 'Use Add notice to create your first one. Its deadline will show up here.', '', true);
-    }
-    if (state.dashSearch.trim() || state.dashCat !== 'all') {
-      return emptyState('search', 'No notices found', 'Try a different search or category.', '<button class="btn secondary" data-action="clear-dash">Clear search</button>', true);
-    }
-    return emptyState('leaf', 'You’re all caught up!', 'No upcoming deadlines. Enjoy the calm.', '', true);
-  }
-
-  function viewDashboard() {
-    const now = new Date();
-    const c = counts();
-    const upcoming = upcomingList(now);
-    const high = state.notices.filter((n) => n.priority === 'high' && !n.done && !isPast(n, now)).sort(SORTS.deadline).slice(0, 4);
-    const mine = [...state.notices].sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).slice(0, 4);
-    const next = upcoming[0] ? deadlineInfo(upcoming[0], now) : null;
-    const nextHint = !next ? 'Nothing coming up'
-      : next.days === 0 ? 'Next one is due today'
-        : next.days === 1 ? 'Next one is due tomorrow'
-          : `Next one is in ${next.days} days`;
-    const showHint = !accountMode() && !hintDismissed() && state.notices.some((n) => n.source === 'sample');
-    const opt = (v, l) => `<option value="${v}"${state.dashSort === v ? ' selected' : ''}>${l}</option>`;
-
-    return `
-      <header class="page-head">
-        <div>
-          <p class="eyebrow">${esc(longDate(now))}</p>
-          <h1 id="hero-title">Your workspace.</h1>
-          <p class="lede">Everything important, all in one place.</p>
-        </div>
-        <button class="btn dark lg" data-action="add">${icon('plus', 'sm')}Add notice</button>
-      </header>
-
-      <section class="stats" aria-label="Summary">
-        ${statCard('#notices', 'inbox', state.notices.length, 'Total notices', 'In your workspace', 'violet')}
-        ${statCard('#deadlines', 'calendarClock', c.upcoming, 'Upcoming', nextHint, 'indigo')}
-        ${statCard('#completed', 'checkCircle', c.done, 'Completed', c.done ? 'Marked as done' : 'Nothing finished yet', 'emerald')}
-      </section>
-
-      ${showHint ? `
-        <div class="hint" role="note">
-          ${icon('info')}
-          <p>You’re viewing sample announcements. Add your own notices, or restore the samples anytime in <a href="#preferences">Settings</a>.</p>
-          <button class="icon-btn sm" data-action="dismiss-hint" aria-label="Dismiss this message">${icon('x', 'sm')}</button>
-        </div>` : ''}
-
-      <div class="dash-main">
-        <div class="col">
-          <section class="section" aria-labelledby="dl-main-title">
-            <div class="dl-head">
-              <h2 id="dl-main-title">Upcoming deadlines</h2>
-              <div class="toolbar">
-                <label class="field-search">${icon('search', 'sm')}<span class="sr-only">Search upcoming deadlines</span>
-                  <input id="dash-search" type="search" placeholder="Search notices..." value="${esc(state.dashSearch)}" autocomplete="off" spellcheck="false">
-                </label>
-                <label class="pill-select"><span class="sr-only">Category</span>
-                  <select data-action="dash-cat-select">
-                    <option value="all"${state.dashCat === 'all' ? ' selected' : ''}>All Categories</option>
-                    ${CATEGORIES.map((cat) => `<option value="${cat}"${state.dashCat === cat ? ' selected' : ''}>${esc(CAT_LABEL[cat])}s</option>`).join('')}
-                  </select>${icon('chevron', 'sm trail')}
-                </label>
-                <label class="pill-select"><span class="sr-only">Sort</span>
-                  <select data-action="dash-sort">${opt('deadline', 'Sort by: Soonest')}${opt('newest', 'Sort by: Newest')}${opt('priority', 'Sort by: Priority')}</select>${icon('chevron', 'sm trail')}
-                </label>
-                <a class="view-all" href="#deadlines">View all ${icon('arrowRight', 'sm')}</a>
-              </div>
-            </div>
-            <div id="dash-list" aria-live="polite">${dashListHTML()}</div>
-          </section>
-        </div>
-
-            </div>`;
-  }
 
   const viewSwitch = (cur) => `<div class="segmented view-switch" role="group" aria-label="View">
     <a href="#deadlines" aria-current="${cur === 'deadlines'}">${icon('clock', 'sm')}List</a>
@@ -801,7 +698,7 @@
       const key = dayKey(d);
       const items = byDay[key] || [];
       const cats = [...new Set(items.map((n) => n.category))];
-      const dots = cats.slice(0, 3).map((cat) => `<i data-cat="${cat}"></i>`).join('') + (items.length > 3 ? `<i class="more">+${items.length - 3}</i>` : '');
+      const dots = cats.slice(0, 3).map((cat) => `<i ${catStyle(cat)}></i>`).join('') + (items.length > 3 ? `<i class="more">+${items.length - 3}</i>` : '');
       const out = d.getMonth() !== m;
       const label = `${d.getDate()} ${MONTHS_LONG[d.getMonth()]}${items.length ? `, ${plural(items.length, 'deadline')}` : ''}${key === todayKey ? ', today' : ''}`;
       cells.push(`<button type="button" class="cal-day${out ? ' is-out' : ''}${key === todayKey ? ' is-today' : ''}" data-action="cal-day" data-value="${key}" aria-pressed="${key === sel}" aria-label="${esc(label)}"><span>${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`);
@@ -823,7 +720,6 @@
             ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="cal-dow" aria-hidden="true">${d}</div>`).join('')}
             ${cells.join('')}
           </div>
-          <div class="cal-legend">${CATEGORIES.map((cat) => `<span data-cat="${cat}"><i></i>${cat}</span>`).join('')}</div>
         </section>
         <aside class="cal-side">
           <section aria-labelledby="cal-sel">
@@ -842,89 +738,59 @@
       </div>`;
   }
 
-  // ---- Categories ----
-  const CATEGORY_INFO = {
-    Exams: 'Tests, timetables and results.',
-    Assignments: 'Submissions, projects and lab work.',
-    Events: 'Talks, fests, clubs and trips.',
-    Fees: 'Payments, fines and scholarships.',
-  };
-  function viewCategories() {
-    const now = new Date();
-    const cards = CATEGORIES.map((cat) => {
-      const all = state.notices.filter((n) => n.category === cat);
-      const up = all.filter((n) => !n.done && n.deadline && !isPast(n, now)).length;
-      const done = all.filter((n) => n.done).length;
-      return `
-        <button type="button" class="cat-card" data-cat="${cat}" data-action="cat-open" data-value="${cat}" aria-label="${esc(`${cat}: ${plural(all.length, 'notice')}. Open`)}">
-          <span class="tile">${icon(CATEGORY_ICON[cat])}</span>
-          <h3>${cat}</h3>
-          <p>${CATEGORY_INFO[cat]}</p>
-          <span class="cat-stats"><span><strong>${all.length}</strong>Total</span><span><strong>${up}</strong>Upcoming</span><span><strong>${done}</strong>Completed</span></span>
-        </button>`;
-    }).join('');
-    return `
-      <div class="page-header"><div><h1>Categories</h1><p>Browse your notices by type.</p></div></div>
-      <div class="cat-grid">${cards}</div>`;
+  // ---- Notices: summary, filters, sorting and the list, all on one page ----
+  function catOptions(cur, allLabel) {
+    return `<option value="all"${cur === 'all' ? ' selected' : ''}>${allLabel}</option>${CATEGORIES.map((c) => `<option value="${esc(c)}"${cur === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
   }
 
   function viewFeed(page) {
     const cfg = FEEDS[page];
     const f = filtersFor(page);
+    const isNotices = page === 'notices';
     const base = state.notices.filter(cfg.base);
+    const now = new Date();
 
-    // Apply search and every filter except category, so the chips can show counts.
     let list = base.filter((n) => matchesSearch(n, state.search));
-    if (cfg.hide !== 'read' && f.read !== 'all') list = list.filter((n) => (f.read === 'read' ? n.read : !n.read));
-    if (cfg.hide !== 'important' && f.importantOnly) list = list.filter((n) => n.starred);
-    if (f.highOnly) list = list.filter((n) => n.priority === 'high');
-    const catCount = { all: list.length };
-    CATEGORIES.forEach((cat) => { catCount[cat] = list.filter((n) => n.category === cat).length; });
     if (f.category !== 'all') list = list.filter((n) => n.category === f.category);
-    list.sort(SORTS[f.sort] || SORTS.newest);
+    if (f.priority !== 'all') list = list.filter((n) => n.priority === f.priority);
+    if (isNotices && f.status === 'todo') list = list.filter((n) => !n.done);
+    if (isNotices && f.status === 'done') list = list.filter((n) => n.done);
+    list.sort(SORTS[f.sort] || SORTS.due);
 
-    const chip = (value, label) =>
-      `<button class="chip"${value === 'all' ? '' : ` data-cat="${value}"`} data-action="category" data-value="${value}" aria-pressed="${f.category === value}">${esc(label)}<span class="count">${catCount[value]}</span></button>`;
-    const readBtn = (value, label) =>
-      `<button data-action="read-filter" data-value="${value}" aria-pressed="${f.read === value}">${label}</button>`;
+    const c = counts();
+    const sel = (action, cur, opts, label) => `<label class="nt-select"><span class="sr-only">${label}</span><select data-action="${action}" aria-label="${label}">${opts}</select>${icon('chevron', 'sm trail')}</label>`;
+    const o = (v, l, cur) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`;
+    const filtered = f.category !== 'all' || f.priority !== 'all' || (isNotices && f.status !== 'all') || !!state.search.trim();
 
     let results;
-    if (list.length) {
-      results = `<div class="n-list">${list.map(noticeItem).join('')}</div>`;
-    } else if (!base.length) {
-      results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, '', true);
-    } else {
-      results = emptyState('search', 'No notices match', 'Try a different search, or clear the filters to see everything.',
-        '<button class="btn secondary" data-action="clear-filters">Clear filters</button>', true);
-    }
+    if (list.length) results = `<div class="nt-list">${list.map(noticeItem).join('')}</div>`;
+    else if (!base.length) results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, isNotices ? `<button class="btn primary" data-action="add">${icon('plus', 'sm')}Create Notice</button>` : '', true);
+    else results = emptyState('search', 'No notices match', 'Try a different search, or clear the filters to see everything.', '<button class="btn secondary" data-action="clear-filters">Clear filters</button>', true);
 
     return `
-      <div class="page-header">
-        <div><h1>${esc(cfg.title)}</h1><p>${esc(cfg.sub)}</p></div>
-      </div>
-      <div class="chips scroll" role="group" aria-label="Filter by category">
-        ${chip('all', 'All categories')}
-        ${CATEGORIES.map((cat) => chip(cat, cat)).join('')}
-      </div>
-      <div class="filters">
+      <header class="page-header nt-head">
+        <div>
+          <h1>${esc(cfg.title)}</h1>
+          <p>${isNotices ? esc(longDate(now)) : esc(cfg.sub)}</p>
+        </div>
+        ${isNotices ? `<button class="btn primary nt-create" data-action="add">${icon('plus', 'sm')}Create Notice</button>` : ''}
+      </header>
+      ${isNotices ? `
+      <section class="nt-stats" aria-label="Summary">
+        <div class="nt-stat"><strong>${state.notices.length}</strong><span>Total</span></div>
+        <a class="nt-stat" href="#deadlines"><strong>${c.upcoming}</strong><span>Upcoming</span></a>
+        <a class="nt-stat is-sage" href="#completed"><strong>${c.done}</strong><span>Completed</span></a>
+      </section>` : ''}
+      <div class="nt-toolbar">
         <label class="field-search page-search">${icon('search', 'sm')}<span class="sr-only">Search notices</span>
-          <input id="page-search" type="search" placeholder="Search notices..." value="${esc(state.search)}" autocomplete="off" spellcheck="false">
+          <input id="page-search" type="search" placeholder="Search notices" value="${esc(state.search)}" autocomplete="off" spellcheck="false">
         </label>
-        ${cfg.hide !== 'read' ? `<div class="segmented" role="group" aria-label="Read status">${readBtn('all', 'All')}${readBtn('unread', 'Unread')}${readBtn('read', 'Read')}</div>` : ''}
-        ${cfg.hide !== 'important' ? `<button class="btn secondary" data-action="toggle-filter" data-value="importantOnly" aria-pressed="${f.importantOnly}">${icon('star', 'sm star-fill')}Important only</button>` : ''}
-        <button class="btn secondary" data-action="toggle-filter" data-value="highOnly" aria-pressed="${f.highOnly}">${icon('alert', 'sm')}High priority only</button>
-        <label class="sort">
-          <span class="sr-only">Sort notices</span>
-          ${icon('sort', 'sm lead')}
-          <select data-action="sort">
-            <option value="newest"${f.sort === 'newest' ? ' selected' : ''}>Newest first</option>
-            <option value="oldest"${f.sort === 'oldest' ? ' selected' : ''}>Oldest first</option>
-            <option value="deadline"${f.sort === 'deadline' ? ' selected' : ''}>Nearest deadline</option>
-          </select>
-          ${icon('chevron', 'sm trail')}
-        </label>
+        ${sel('cat-select', f.category, catOptions(f.category, 'All categories'), 'Filter by category')}
+        ${sel('priority-select', f.priority, o('all', 'All priorities', f.priority) + PRIORITIES.slice().reverse().map(([v, l]) => o(v, l, f.priority)).join(''), 'Filter by priority')}
+        ${isNotices ? sel('status-select', f.status, o('all', 'All notices', f.status) + o('todo', 'To do', f.status) + o('done', 'Completed', f.status), 'Filter by status') : ''}
+        ${sel('sort', f.sort, o('due', 'Due date: soonest', f.sort) + o('dueLate', 'Due date: latest', f.sort) + o('created', 'Created: newest', f.sort) + o('createdOld', 'Created: oldest', f.sort), 'Sort notices')}
       </div>
-      <p class="result-count">Showing ${plural(list.length, 'notice')}${state.search.trim() ? ` for “${esc(state.search.trim())}”` : ''}</p>
+      <p class="result-count">${plural(list.length, 'notice')}${state.search.trim() ? ` for “${esc(state.search.trim())}”` : ''}${filtered ? ' <button type="button" class="link-btn" data-action="clear-filters">Clear filters</button>' : ''}</p>
       ${results}`;
   }
 
@@ -940,7 +806,6 @@
     const later = upcoming.filter((n) => days(n) > 7);
     const filtered = cat !== 'all' || !!state.search.trim();
 
-    const chip = (value, label) => `<button class="chip"${value === 'all' ? '' : ` data-cat="${value}"`} data-action="dl-category" data-value="${value}" aria-pressed="${cat === value}">${esc(label)}</button>`;
     const group = (title, items, isToday) => (items.length ? `
       <section class="group${isToday ? ' is-today' : ''}" aria-label="${esc(title)}">
         <div class="group-header">${isToday ? '<span class="dot"></span>' : ''}<span>${esc(title)}</span><span class="count-pill">${items.length}</span></div>
@@ -953,8 +818,8 @@
 
     return `
       <div class="page-header"><div><h1>Upcoming deadlines</h1><p>${esc(subtitle)}</p></div>${viewSwitch('deadlines')}</div>
-      <div class="chips scroll" role="group" aria-label="Filter by category">
-        ${chip('all', 'All categories')}${CATEGORIES.map((c) => chip(c, c)).join('')}
+      <div class="nt-toolbar">
+        <label class="nt-select"><span class="sr-only">Filter by category</span><select data-action="dl-cat-select" aria-label="Filter by category">${catOptions(cat, 'All categories')}</select>${icon('chevron', 'sm trail')}</label>
       </div>
       ${upcoming.length ? '' : emptyState('calendarClock', filtered ? 'No deadlines match' : 'No upcoming deadlines',
         filtered ? 'Try another category or clear your search.' : 'Notices with a deadline will show up here, nearest first.',
@@ -1047,8 +912,7 @@
     if (accountMode()) return viewSettingsAccount();
     const theme = currentTheme();
     const total = state.notices.length;
-    const mine = state.notices.filter((n) => n.source === 'user').length;
-    const starred = state.notices.filter((n) => n.starred).length;
+    const doneCount = state.notices.filter((n) => n.done).length;
     const status = storage.issue === 'blocked'
       ? `<p class="storage-status warn">${icon('alert', 'sm')}This browser is blocking storage, so changes will be lost when you close this tab.</p>`
       : storage.issue === 'corrupt'
@@ -1067,13 +931,13 @@
         ${notifSettingsHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
-        ${panel('database', 'Your data', 'Where your notices, read status and stars are kept.', `
+        ${panel('database', 'Your data', 'Where your notices are kept.', `
           ${status}
           <p class="settings-text">DeadlineDeck stores everything in the browser’s localStorage for your account. That data belongs to this browser on this device only, and other accounts on this browser can't see it. It isn’t shared with classmates, other browsers or other devices.</p>
           <div class="counts">
             <div><strong>${total}</strong><span>Notices</span></div>
-            <div><strong>${mine}</strong><span>Added by you</span></div>
-            <div><strong>${starred}</strong><span>Starred</span></div>
+            <div><strong>${total - doneCount}</strong><span>To do</span></div>
+            <div><strong>${doneCount}</strong><span>Completed</span></div>
           </div>
           <div class="reset-row">
             <div><strong>Reset to sample notices</strong><p>Restore the original sample notices and clear your changes.</p></div>
@@ -1088,21 +952,17 @@
         ${panel('keyboard', 'Keyboard shortcuts', 'Move faster without the mouse.', `
           <div class="shortcuts">
             <div class="shortcut"><kbd class="key">/</kbd>Search notices</div>
-            <div class="shortcut"><kbd class="key">N</kbd>Add a notice</div>
+            <div class="shortcut"><kbd class="key">N</kbd>Create a notice</div>
             <div class="shortcut"><kbd class="key">Esc</kbd>Close a dialog or menu</div>
           </div>`)}
       </div>`;
   }
 
   const VIEWS = {
-    dashboard: viewDashboard,
     notices: () => viewFeed('notices'),
-    important: () => viewFeed('important'),
-    unread: () => viewFeed('unread'),
     deadlines: viewDeadlines,
     calendar: viewCalendar,
     completed: () => viewFeed('completed'),
-    categories: viewCategories,
     notifications: viewNotifications,
     preferences: viewSettings,
     admin: viewAdmin,
@@ -1158,7 +1018,7 @@
     if (tabbar) tabbar.innerHTML = tabbarHTML();
     els.view.innerHTML = VIEWS[state.route]();
     if (els.search.value !== state.search) els.search.value = state.search;
-    document.title = state.route === 'dashboard' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
+    document.title = state.route === 'notices' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
     updateThemeButton();
     renderUserMenu();
     updateBell();
@@ -1183,6 +1043,7 @@
         <a role="menuitem" href="#notifications">${icon('bell', 'sm')}Notifications</a>
         <a role="menuitem" href="#calendar">${icon('calendarDays', 'sm')}Calendar</a>
         <a role="menuitem" href="#preferences">${icon('gear', 'sm')}Settings</a>
+        ${accountMode() && account.admin ? `<a role="menuitem" href="#admin">${icon('shield', 'sm')}Admin Console</a>` : ''}
         <button role="menuitem" type="button" data-action="sign-out">${icon('logout', 'sm')}Logout</button>
       </div>` : ''}`;
   }
@@ -1201,7 +1062,8 @@
   // ===================================================================
   function routeFromHash() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ''));
-    return Object.prototype.hasOwnProperty.call(ROUTES, h) ? h : 'dashboard';
+    if (Object.prototype.hasOwnProperty.call(ROUTE_ALIAS, h)) return ROUTE_ALIAS[h];
+    return Object.prototype.hasOwnProperty.call(ROUTES, h) ? h : 'notices';
   }
   function go(route) {
     if (location.hash.replace(/^#/, '') === route) onRoute();
@@ -1374,12 +1236,14 @@
     const mine = n.source === 'user';
     const link = n.link && isHttpUrl(n.link.url) ? n.link : null;
     const id = esc(n.id);
+    const remind = n.remindMinutes === null ? 'Your default times' : n.remindMinutes.length ? n.remindMinutes.slice().sort((a, b) => b - a).map(leadLabel).join(', ') : 'No reminders';
+    const desc = n.body || n.summary;
     return `
-      <div class="modal-header" data-cat="${esc(n.category)}">
+      <div class="modal-header" ${catStyle(n.category)}>
         <div class="modal-titles">
           <div class="badges">
-            <span class="chip" data-cat="${esc(n.category)}">${esc(n.category)}</span>
-            ${n.priority === 'high' ? '<span class="urgent">Urgent</span>' : ''}
+            <span class="nt-cat"><i aria-hidden="true"></i>${esc(n.category)}</span>
+            ${priorityBadge(n)}
           </div>
           <h2 id="details-title" class="modal-title">${esc(n.title)}</h2>
         </div>
@@ -1387,29 +1251,24 @@
       </div>
       <div class="modal-body">
         ${deadlinePill(n, { strong: true, iconName: 'alarm' })}
-        ${n.summary ? `<p class="details-summary">${esc(n.summary)}</p>` : ''}
-        <div class="details-body">${esc(n.body)}</div>
+        ${desc ? `<div class="details-body">${esc(desc)}</div>` : '<p class="details-summary">No description.</p>'}
         ${link ? `
           <a class="action-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">
             <span><strong>${esc(link.label || 'Open link')}</strong><small>${esc(hostOf(link.url))} · opens in a new tab</small></span>
             ${icon('external', 'sm')}
           </a>` : ''}
         <dl class="details-grid">
-          <div><dt>Department</dt><dd>${esc(n.department)}</dd></div>
-          <div><dt>Posted by</dt><dd>${esc(n.author)}</dd></div>
-          <div><dt>Published</dt><dd>${esc(fmtDateTime(new Date(n.publishedAt)))}</dd></div>
-          <div><dt>Deadline</dt><dd>${dl ? `${esc(fmtDateTime(dl.date))} (${esc(dl.rel.toLowerCase())})` : 'No deadline'}</dd></div>
-          <div><dt>Priority</dt><dd>${n.priority === 'high' ? 'High (urgent)' : 'Normal'}</dd></div>
-          <div><dt>Status</dt><dd>${n.done ? 'Completed' : n.read ? 'Read' : 'Unread'}${n.starred ? ' · Starred' : ''}</dd></div>
+          <div><dt>Due</dt><dd>${dl ? `${esc(fmtDateTime(dl.date))} (${esc(dl.rel.toLowerCase())})` : 'No due date'}</dd></div>
+          <div><dt>Priority</dt><dd>${esc(PRIORITY_LABEL[n.priority])}</dd></div>
+          <div><dt>Status</dt><dd>${n.done ? 'Completed' : 'To do'}</dd></div>
+          <div><dt>Reminders</dt><dd>${esc(remind)}</dd></div>
         </dl>
         <p class="source-note">${icon('info', 'sm')}<span>${mine
           ? (accountMode() ? 'This notice is private to your account. Only you can see, edit or delete it.' : 'You added this notice in this browser. Only you can see it, edit it or delete it.')
           : 'Sample announcement for this prototype. It is fictional and can’t be edited.'}</span></p>
       </div>
       <div class="modal-footer">
-        <button class="btn secondary" data-action="toggle-done" data-id="${id}" aria-pressed="${n.done}">${icon('checkCircle', 'sm')}${n.done ? 'Completed' : 'Mark complete'}</button>
-        <button class="btn secondary" data-action="toggle-star" data-id="${id}" aria-pressed="${n.starred}">${icon('star', 'sm star-fill')}${n.starred ? 'Starred' : 'Star as important'}</button>
-        <button class="btn secondary" data-action="toggle-read" data-id="${id}">${n.read ? `${icon('mail', 'sm')}Mark as unread` : `${icon('mailOpen', 'sm')}Mark as read`}</button>
+        <button class="btn secondary${n.done ? ' is-sage' : ''}" data-action="toggle-done" data-id="${id}" aria-pressed="${n.done}">${icon('checkCircle', 'sm')}${n.done ? 'Completed' : 'Mark complete'}</button>
         <span class="spacer"></span>
         ${mine ? `
           <button class="btn secondary" data-action="delete" data-id="${id}">${icon('trash', 'sm')}Delete</button>
@@ -1463,31 +1322,22 @@
   // ===================================================================
   // Add / edit form
   // ===================================================================
-  const FIELD_IDS = {
-    title: 'f-title', summary: 'f-summary', body: 'f-body', category: 'f-category',
-    department: 'f-department', author: 'f-author', publishDate: 'f-publish', deadlineDate: 'f-deadline-date', linkUrl: 'f-link-url',
-  };
-  const FIELD_LABELS = {
-    title: 'Title', summary: 'Short summary', body: 'Full notice', category: 'Category',
-    department: 'Department', author: 'Posted by', publishDate: 'Publishing date', deadlineDate: 'Deadline', linkUrl: 'Link address',
-  };
+  const FIELD_IDS = { title: 'f-title', body: 'f-body', category: 'f-category', deadlineDate: 'f-deadline-date', remind: 'f-remind' };
+  const FIELD_LABELS = { title: 'Title', body: 'Description', category: 'Category', deadlineDate: 'Due date', remind: 'Reminders' };
 
   function formHTML(n) {
     const editing = !!n;
     const dl = n && n.deadline ? new Date(n.deadline) : null;
+    const rm = n ? n.remindMinutes : null;
     const v = {
       title: n ? n.title : '',
-      summary: n ? n.summary : '',
-      body: n ? n.body : '',
+      body: n ? (n.body || n.summary) : '',
       category: n ? n.category : 'Assignments',
       priority: n ? n.priority : 'normal',
-      department: n ? n.department : '',
-      author: n ? n.author : (accountMode() && account.profile ? account.profile.name : ''),
-      publishDate: toDateInput(n ? new Date(n.publishedAt) : new Date()),
       deadlineDate: dl ? toDateInput(dl) : '',
       deadlineTime: dl ? toTimeInput(dl) : '',
-      linkLabel: n && n.link ? n.link.label : '',
-      linkUrl: n && n.link ? n.link.url : '',
+      mode: rm === null ? 'default' : rm.length ? 'custom' : 'none',
+      leads: rm || [],
     };
     const describedBy = (key, hint) => `aria-describedby="err-${key}${hint ? ` hint-${key}` : ''}"`;
     const labelRow = (key, label, { counter, optional } = {}) => `
@@ -1497,18 +1347,13 @@
         ${counter ? `<span class="counter" data-counter="${key}" aria-hidden="true"></span>` : ''}
       </div>`;
     const error = (key) => `<p class="field-error" id="err-${key}" hidden></p>`;
-    const text = (key, label, placeholder, extra = '') => `
-      <div class="field">
-        ${labelRow(key, label)}
-        <input class="input" id="${FIELD_IDS[key]}" name="${key}" type="text" maxlength="${LIMITS[key]}" placeholder="${esc(placeholder)}" value="${esc(v[key])}" autocomplete="off" aria-required="true" ${describedBy(key)} ${extra}>
-        ${error(key)}
-      </div>`;
+    const radio = (name, value, label, checked) => `<label><input type="radio" name="${name}" value="${value}"${checked ? ' checked' : ''}>${label}</label>`;
 
     return `
       <div class="modal-header">
         <div class="modal-titles">
-          <h2 id="form-title" class="modal-title">${editing ? 'Edit notice' : 'Add a notice'}</h2>
-          <p class="modal-sub">${editing ? (accountMode() ? 'Update the notice. Only you can see it.' : 'Update the notice you added. Changes are saved in this browser.') : 'Add a notice or deadline to your private workspace.'}</p>
+          <h2 id="form-title" class="modal-title">${editing ? 'Edit notice' : 'Create notice'}</h2>
+          <p class="modal-sub">${editing ? 'Update your notice.' : 'Write your own notice. Only you can see it.'}</p>
         </div>
         <button type="button" class="icon-btn sm" data-action="close-modal" aria-label="Close">${icon('x')}</button>
       </div>
@@ -1517,21 +1362,14 @@
         <div class="form-errors" id="form-errors" tabindex="-1" hidden></div>
 
         <div class="field">
-          ${labelRow('title', 'Title', { counter: true })}
-          <input class="input" id="f-title" name="title" type="text" maxlength="${LIMITS.title}" placeholder="e.g. Physics lab report submission" value="${esc(v.title)}" autocomplete="off" aria-required="true" ${describedBy('title')}>
+          ${labelRow('title', 'Notice title', { counter: true })}
+          <input class="input" id="f-title" name="title" type="text" maxlength="${LIMITS.title}" placeholder="e.g. Physics lab report" value="${esc(v.title)}" autocomplete="off" aria-required="true" ${describedBy('title')}>
           ${error('title')}
         </div>
 
         <div class="field">
-          ${labelRow('summary', 'Short summary', { counter: true })}
-          <textarea class="input" id="f-summary" name="summary" rows="2" maxlength="${LIMITS.summary}" placeholder="One or two sentences students should see first." aria-required="true" ${describedBy('summary', true)}>${esc(v.summary)}</textarea>
-          <p class="field-hint" id="hint-summary">Shown on the notice card.</p>
-          ${error('summary')}
-        </div>
-
-        <div class="field">
-          ${labelRow('body', 'Full notice', { counter: true })}
-          <textarea class="input" id="f-body" name="body" rows="6" maxlength="${LIMITS.body}" placeholder="All the details: what, where, requirements, contact…" aria-required="true" ${describedBy('body')}>${esc(v.body)}</textarea>
+          ${labelRow('body', 'Description', { counter: true, optional: true })}
+          <textarea class="input" id="f-body" name="body" rows="5" maxlength="${LIMITS.body}" placeholder="Write anything you want to remember: what, where, what to bring…" ${describedBy('body')}>${esc(v.body)}</textarea>
           ${error('body')}
         </div>
 
@@ -1540,107 +1378,83 @@
             ${labelRow('category', 'Category')}
             <div class="select-wrap">
               <select class="input" id="f-category" name="category" ${describedBy('category')}>
-                ${CATEGORIES.map((c) => `<option value="${c}"${v.category === c ? ' selected' : ''}>${c}</option>`).join('')}
+                ${CATEGORIES.map((c) => `<option value="${esc(c)}"${v.category === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}
               </select>
               ${icon('chevron', 'sm')}
             </div>
             ${error('category')}
           </div>
           <div class="field">
-            <span class="group-label" id="priority-label">Priority</span>
-            <div class="segmented full" role="radiogroup" aria-labelledby="priority-label">
-              <label><input type="radio" name="priority" value="high"${v.priority === 'high' ? ' checked' : ''}>High (urgent)</label>
-              <label><input type="radio" name="priority" value="normal"${v.priority !== 'high' ? ' checked' : ''}>Normal</label>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-row">
-          ${text('department', 'Department', 'e.g. Computer Engineering')}
-          ${text('author', 'Posted by', 'e.g. Class Representative')}
-        </div>
-
-        <div class="form-row">
-          <div class="field">
-            ${labelRow('publishDate', 'Publishing date')}
-            <input class="input" id="f-publish" name="publishDate" type="date" value="${esc(v.publishDate)}" aria-required="true" ${describedBy('publishDate')}>
-            ${error('publishDate')}
-          </div>
-          <div class="field">
-            ${labelRow('deadlineDate', 'Deadline', { optional: true })}
+            ${labelRow('deadlineDate', 'Due date', { optional: true })}
             <div class="dt-row">
               <input class="input" id="f-deadline-date" name="deadlineDate" type="date" value="${esc(v.deadlineDate)}" ${describedBy('deadlineDate', true)}>
-              <input class="input" id="f-deadline-time" name="deadlineTime" type="time" value="${esc(v.deadlineTime)}" aria-label="Deadline time (optional)">
+              <input class="input" id="f-deadline-time" name="deadlineTime" type="time" value="${esc(v.deadlineTime)}" aria-label="Due time (optional)">
             </div>
             <p class="field-hint" id="hint-deadlineDate">Time defaults to 11:59 PM if left empty.</p>
             ${error('deadlineDate')}
           </div>
         </div>
 
-        <div class="link-group" role="group" aria-labelledby="link-legend">
-          <div class="label-row"><span class="group-label" id="link-legend">Action link</span><span class="optional">Optional</span></div>
-          <div class="form-row">
-            <div class="field">
-              <div class="label-row"><label for="f-link-label">Button label</label></div>
-              <input class="input" id="f-link-label" name="linkLabel" type="text" maxlength="${LIMITS.linkLabel}" placeholder="e.g. Submission form" value="${esc(v.linkLabel)}" autocomplete="off">
-            </div>
-            <div class="field">
-              ${labelRow('linkUrl', 'Link address')}
-              <input class="input" id="f-link-url" name="linkUrl" type="url" inputmode="url" maxlength="${LIMITS.linkUrl}" placeholder="https://" value="${esc(v.linkUrl)}" autocomplete="off" ${describedBy('linkUrl')}>
-              ${error('linkUrl')}
-            </div>
+        <div class="field">
+          <span class="group-label" id="priority-label">Priority</span>
+          <div class="segmented full" role="radiogroup" aria-labelledby="priority-label">
+            ${PRIORITIES.map(([val, label]) => radio('priority', val, label, v.priority === val)).join('')}
           </div>
+        </div>
+
+        <div class="field nt-remind" id="f-remind" data-mode="${v.mode}">
+          <div class="label-row"><span class="group-label" id="remind-label">Reminders</span><span class="optional">Optional</span></div>
+          <div class="segmented full" role="radiogroup" aria-labelledby="remind-label">
+            ${radio('remindMode', 'default', 'Use my settings', v.mode === 'default')}
+            ${radio('remindMode', 'custom', 'Choose times', v.mode === 'custom')}
+            ${radio('remindMode', 'none', 'No reminders', v.mode === 'none')}
+          </div>
+          <div class="nt-leads" role="group" aria-label="Remind me">
+            ${LEAD_OPTIONS.map(([m, l]) => `<label class="chip-check"><input type="checkbox" name="lead" value="${m}"${v.leads.includes(m) ? ' checked' : ''}><span>${l}</span></label>`).join('')}
+          </div>
+          <p class="field-hint" id="hint-remind">Reminders reach you by the browser or WhatsApp channels you turned on in Settings.</p>
+          ${error('remind')}
         </div>
       </form>
 
       <div class="modal-footer">
-        <span class="footer-note">${icon('database', 'xs')}${accountMode() ? 'Everyone who is signed in will see this' : 'Saved only in this browser'}</span>
+        <span class="footer-note">${icon('database', 'xs')}${accountMode() ? 'Private to your account' : 'Saved only in this browser'}</span>
         <span class="spacer"></span>
         <button type="button" class="btn secondary" data-action="close-modal">Cancel</button>
-        <button type="submit" form="notice-form" class="btn primary">${editing ? 'Save changes' : 'Publish notice'}</button>
+        <button type="submit" form="notice-form" class="btn primary">Save Notice</button>
       </div>`;
   }
 
   function readForm(form) {
     const val = (name) => (form.elements[name] ? String(form.elements[name].value) : '');
-    let linkUrl = val('linkUrl').trim();
-    if (/^https?:\/\/$/i.test(linkUrl)) linkUrl = ''; // just the placeholder prefix
+    const pr = val('priority');
+    const mode = val('remindMode') || 'default';
     return {
       title: val('title').trim(),
-      summary: val('summary').trim(),
       body: val('body').trim(),
       category: val('category'),
-      priority: val('priority') === 'high' ? 'high' : 'normal',
-      department: val('department').trim(),
-      author: val('author').trim(),
-      publishDate: val('publishDate'),
+      priority: PRIORITY_LABEL[pr] ? pr : 'normal',
       deadlineDate: val('deadlineDate'),
       deadlineTime: val('deadlineTime'),
-      linkLabel: val('linkLabel').trim(),
-      linkUrl,
+      remindMode: mode,
+      leads: mode === 'custom' ? Array.from(form.querySelectorAll('input[name="lead"]:checked')).map((i) => Number(i.value)) : [],
     };
   }
 
   function validate(v, original) {
     const e = {};
     if (v.title.length < 3) e.title = 'Enter a title of at least 3 characters.';
-    if (v.summary.length < 10) e.summary = 'Write a summary of at least 10 characters.';
-    if (v.body.length < 20) e.body = 'Write the full notice, at least 20 characters.';
     if (!CATEGORIES.includes(v.category)) e.category = 'Choose a category.';
-    if (!v.department) e.department = 'Enter the department.';
-    if (!v.author) e.author = 'Enter who is posting this notice.';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.publishDate)) e.publishDate = 'Choose a publishing date.';
     if (!v.deadlineDate && v.deadlineTime) {
-      e.deadlineDate = 'Add a date for this deadline, or clear the time.';
+      e.deadlineDate = 'Add a date, or clear the time.';
     } else if (v.deadlineDate) {
       const dl = combineDateTime(v.deadlineDate, v.deadlineTime);
       const unchanged = original && original.deadline && dl && ms(original.deadline) === dl.getTime();
       if (!dl) e.deadlineDate = 'Enter a valid date.';
-      else if (!e.publishDate && v.deadlineDate < v.publishDate) e.deadlineDate = 'The deadline can’t be before the publishing date.';
-      else if (dl.getTime() < Date.now() && !unchanged) e.deadlineDate = 'This deadline has already passed. Pick a later date or time.';
+      else if (dl.getTime() < Date.now() && !unchanged) e.deadlineDate = 'This date has already passed. Pick a later date or time.';
     }
-    if (v.linkUrl && !isHttpUrl(v.linkUrl)) e.linkUrl = 'Enter a full link that starts with http:// or https://';
-    else if (!v.linkUrl && v.linkLabel) e.linkUrl = 'Add the link address, or clear the button label.';
+    if (v.remindMode === 'custom' && !v.leads.length) e.remind = 'Pick at least one reminder time, or choose another option.';
+    if (v.remindMode !== 'none' && !v.deadlineDate && v.remindMode === 'custom') e.remind = 'Reminders need a due date.';
     return e;
   }
 
@@ -1668,9 +1482,9 @@
     }
     banner.hidden = false;
     banner.innerHTML = `
-      <strong>Please fix ${plural(keys.length, 'field')} before ${editing ? 'saving' : 'publishing'}.</strong>
+      <strong>Please fix ${plural(keys.length, 'thing')} before saving.</strong>
       <ul>${keys.map((k) => `<li><button type="button" class="link-btn" data-action="focus-field" data-value="${FIELD_IDS[k]}">${FIELD_LABELS[k]}</button>: ${esc(errors[k])}</li>`).join('')}</ul>`;
-    if (focusFirst) form.querySelector(`#${FIELD_IDS[keys[0]]}`).focus();
+    if (focusFirst) { const el = form.querySelector(`#${FIELD_IDS[keys[0]]}`); if (el && el.focus) el.focus(); }
   }
 
   function updateCounters(form) {
@@ -1682,29 +1496,26 @@
     });
   }
 
+  const makeSummary = (text) => { const t = text.replace(/\s+/g, ' ').trim(); return t.length > LIMITS.summary ? t.slice(0, LIMITS.summary - 1) + '…' : t; };
+
   function buildNotice(v, original) {
     const now = new Date();
-    let publishedAt;
-    if (original && toDateInput(new Date(original.publishedAt)) === v.publishDate) {
-      publishedAt = original.publishedAt; // date unchanged: keep the original time
-    } else {
-      const [y, m, d] = v.publishDate.split('-').map(Number);
-      publishedAt = new Date(y, m - 1, d, now.getHours(), now.getMinutes()).toISOString();
-    }
     const deadline = v.deadlineDate ? combineDateTime(v.deadlineDate, v.deadlineTime).toISOString() : null;
+    const who = original ? original.author : (person() && person().name) || '';
     return {
       id: original ? original.id : `u-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       title: v.title,
-      summary: v.summary,
+      summary: makeSummary(v.body),
       body: v.body,
       category: v.category,
       priority: v.priority,
-      department: v.department,
-      author: v.author,
-      publishedAt,
+      department: original ? original.department : '',
+      author: String(who).slice(0, LIMITS.author),
+      publishedAt: original ? original.publishedAt : now.toISOString(),
       deadline,
-      link: v.linkUrl ? { label: v.linkLabel || 'Open link', url: v.linkUrl } : null,
-      read: original ? original.read : true, // you've seen your own notice
+      link: original ? original.link : null,
+      remindMinutes: v.remindMode === 'default' ? null : v.remindMode === 'none' ? [] : v.leads.slice().sort((a, b) => b - a),
+      read: true,
       starred: original ? original.starred : false,
       source: 'user',
       createdAt: original ? original.createdAt : now.toISOString(),
@@ -1755,6 +1566,9 @@
     };
 
     updateCounters(form);
+    form.addEventListener('change', (e) => {
+      if (e.target.name === 'remindMode') form.querySelector('#f-remind').dataset.mode = e.target.value;
+    });
     form.addEventListener('input', () => {
       updateCounters(form);
       if (submitted) showErrors(form, validate(readForm(form), notice), { focusFirst: false, editing });
@@ -1777,7 +1591,7 @@
         const authorUid = editing && notice.authorUid ? notice.authorUid : account.user.uid;
         CBAccount.saveNotice(saved.id, toRemote(saved, authorUid)).catch((err) => toast(err && err.code === 'permission-denied' ? 'You don’t have permission to do that.' : 'Couldn’t save. Check your connection.'));
         leave();
-        toast(editing ? 'Changes saved' : 'Notice published');
+        toast(editing ? 'Changes saved' : 'Notice saved');
         if (saved.deadline) setTimeout(suggestReminders, 1200);
         return;
       }
@@ -1786,7 +1600,7 @@
       persist();
       render();
       leave();
-      toast(editing ? 'Changes saved' : 'Notice published');
+      toast(editing ? 'Changes saved' : 'Notice saved');
     });
   }
 
@@ -1814,16 +1628,6 @@
   // ===================================================================
   // Other actions
   // ===================================================================
-  function toggleRead(id) {
-    const n = byId(id);
-    if (!n) return;
-    n.read = !n.read;
-    persist();
-    writeState('read', id, n.read);
-    renderAll();
-    toast(n.read ? 'Marked as read' : 'Marked as unread');
-  }
-
   function toggleDone(id) {
     const n = byId(id);
     if (!n) return;
@@ -1834,16 +1638,6 @@
     renderAll();
     if (n.done) setTimeout(() => { if (state.justDone === id) state.justDone = null; }, 700);
     toast(n.done ? 'Marked as complete' : 'Moved back to upcoming');
-  }
-
-  function toggleStar(id) {
-    const n = byId(id);
-    if (!n) return;
-    n.starred = !n.starred;
-    persist();
-    writeState('starred', id, n.starred);
-    renderAll();
-    toast(n.starred ? 'Starred as important' : 'Removed from important');
   }
 
   function clearFilters() {
@@ -1904,8 +1698,6 @@
     const { action, id, value } = t.dataset;
     switch (action) {
       case 'open': openDetails(id, captureFocus(document.body, t)); break;
-      case 'toggle-read': toggleRead(id); break;
-      case 'toggle-star': toggleStar(id); break;
       case 'toggle-done': toggleDone(id); break;
       case 'edit-item': openForm(byId(id), captureFocus(document.body, t)); break;
       case 'user-menu': state.menuOpen = !state.menuOpen; renderUserMenu(); break;
@@ -1913,9 +1705,6 @@
       case 'cal-next': { const d = new Date(state.cal.y, state.cal.m + 1, 1); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = null; render(); break; }
       case 'cal-today': { const d = new Date(); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = dayKey(d); render(); break; }
       case 'cal-day': state.calSel = value; render(); break;
-      case 'cat-open': filtersFor('notices').category = value; go('notices'); break;
-      case 'dash-category': state.dashCat = value; render(); break;
-      case 'clear-dash': state.dashSearch = ''; state.dashCat = 'all'; render(); break;
       case 'add': openForm(null, captureFocus(document.body, t)); break;
       case 'edit': editFromDetails(id); break;
       case 'delete': deleteNotice(id); break;
@@ -1976,17 +1765,7 @@
       case 'nf-wa-off': nfAct(async () => { await DDNotify.setWhatsapp(false); toast('WhatsApp reminders turned off'); }); break;
       case 'go-notif-settings': while (modals.length) closeTop({ restore: false }); location.hash = '#preferences'; setTimeout(() => { const el = document.getElementById('notif-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); break;
       case 'open-notifications': while (modals.length) closeTop({ restore: false }); location.hash = '#notifications'; break;
-      case 'category': filtersFor(state.route).category = value; render(); break;
-      case 'read-filter': filtersFor(state.route).read = value; render(); break;
-      case 'toggle-filter': { const f = filtersFor(state.route); f[value] = !f[value]; render(); break; }
       case 'clear-filters': clearFilters(); break;
-      case 'dl-category': state.dlCategory = value; render(); break;
-      case 'dismiss-hint':
-        hintDismissedMemory = true;
-        writeKey(hintKey(), '1');
-        render();
-        els.view.focus({ preventScroll: true });
-        break;
       case 'theme-toggle': setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); break;
       case 'set-theme': setTheme(value); break;
       case 'reset': resetData(); break;
@@ -2014,7 +1793,7 @@
     if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/') {
       e.preventDefault();
-      const box = document.getElementById('dash-search') || document.getElementById('page-search') || els.search;
+      const box = document.getElementById('page-search') || els.search;
       box.focus();
       box.select();
     } else if (e.key === 'n' || e.key === 'N') {
@@ -2025,8 +1804,8 @@
 
   function onSearchInput() {
     state.search = els.search.value;
-    // Searching from the dashboard or settings jumps to the full feed.
-    if (state.search.trim() && (state.route === 'dashboard' || state.route === 'preferences')) go('notices');
+    // Searching from another page jumps to the Notices list.
+    if (state.search.trim() && state.route !== 'notices' && state.route !== 'completed') go('notices');
     else render();
   }
 
@@ -2083,10 +1862,10 @@
     state.bellOpen = false; renderBell();
     state.nf = { phone: '', code: '', codeSent: false, consent: false, busy: '' };
     state.filters = {};
-    state.dashCat = 'all'; state.dashSort = 'deadline'; state.dashSearch = ''; state.calSel = null; state.justDone = null;
+    state.calSel = null; state.justDone = null;
     state.dlCategory = 'all';
     state.search = '';
-    state.route = 'dashboard';
+    state.route = 'notices';
     if (els.search) els.search.value = '';
     // Wipe the screen too, so nothing from the previous person is left in the page.
     if (els.view) els.view.innerHTML = '';
@@ -2096,9 +1875,9 @@
     const note = document.querySelector('.sidebar .storage-note');
     if (note) { note.innerHTML = ''; delete note.dataset.sig; }
     // Leave an #admin link alone while signing in; only clear it when someone signs out.
-    // Pop-ups carry notice titles, so they go too; the next person starts on the Overview page.
+    // Pop-ups carry notice titles, so they go too; the next person starts on the Notices page.
     if (els.toasts) els.toasts.innerHTML = '';
-    if (wasSignedIn && location.hash !== '#dashboard') history.replaceState(null, '', location.pathname + location.search + '#dashboard');
+    if (wasSignedIn && location.hash !== '#notices') history.replaceState(null, '', location.pathname + location.search + '#notices');
   }
 
   // Turns the shared notices plus this person's own marks into what the pages draw.
@@ -2122,7 +1901,7 @@
     return {
       title: n.title, summary: n.summary, body: n.body, category: n.category, priority: n.priority,
       department: n.department, author: n.author, publishedAt: n.publishedAt, deadline: n.deadline || null,
-      link: n.link || null, authorUid, createdAt: n.createdAt, updatedAt: new Date().toISOString(),
+      remindMinutes: n.remindMinutes === undefined ? null : n.remindMinutes, link: n.link || null, authorUid, createdAt: n.createdAt, updatedAt: new Date().toISOString(),
     };
   }
 
@@ -2178,7 +1957,7 @@
     account.user = user;
     account.profile = profile;
     account.admin = admin;
-    if (admin) ROUTES.admin = { label: 'Admin', icon: 'shield' };
+    if (admin) ROUTES.admin = { label: 'Admin Console', icon: 'shield', nav: false };
 
     let gotNotices = false;
     let gotState = false;
@@ -2233,7 +2012,7 @@
     toasted.clear();
     state.filters = {};
     state.search = '';
-    state.route = 'dashboard';
+    state.route = 'notices';
     if (els.search) els.search.value = '';
     if (els.view) els.view.innerHTML = '';
     if (els.nav) els.nav.innerHTML = '';
@@ -2279,8 +2058,7 @@
     const theme = currentTheme();
     const p = account.profile || {};
     const total = state.notices.length;
-    const mine = state.notices.filter((n) => n.mine).length;
-    const starred = state.notices.filter((n) => n.starred).length;
+    const doneCount = state.notices.filter((n) => n.done).length;
     const themeBtn = (value, label) => `<button data-action="set-theme" data-value="${value}" aria-pressed="${theme === value}">${label}</button>`;
     const panel = (iconName, title, sub, body) => `
       <section class="panel settings-panel" aria-label="${esc(title)}">
@@ -2293,23 +2071,27 @@
         ${notifSettingsHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
-        ${panel('user', 'Your account', 'What you’ve read and starred is saved to your account, and only you can see it.', `
+        ${panel('user', 'Your account', 'Your notices are saved to your account, and only you can see them.', `
           <div class="user-card" style="margin:0"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div>${account.admin ? '<span class="pill admin" style="margin-left:auto">Administrator</span>' : ''}</div>
+          <p class="settings-text">Account ID: <code>${esc(account.user.uid)}</code></p>
           <div class="counts">
             <div><strong>${total}</strong><span>Notices</span></div>
-            <div><strong>${mine}</strong><span>Posted by you</span></div>
-            <div><strong>${starred}</strong><span>Starred by you</span></div>
+            <div><strong>${total - doneCount}</strong><span>To do</span></div>
+            <div><strong>${doneCount}</strong><span>Completed</span></div>
           </div>
           <button type="button" class="btn secondary" style="align-self:flex-start" data-action="sign-out">Sign out</button>`)}
         ${panel('keyboard', 'Keyboard shortcuts', 'Move faster without the mouse.', `
           <div class="shortcuts">
             <div class="shortcut"><kbd class="key">/</kbd>Search notices</div>
-            <div class="shortcut"><kbd class="key">N</kbd>Add a notice</div>
+            <div class="shortcut"><kbd class="key">N</kbd>Create a notice</div>
             <div class="shortcut"><kbd class="key">Esc</kbd>Close a dialog or menu</div>
           </div>`)}
+        ${account.admin ? panel('shield', 'Administration', 'You have administrator access.', `<a class="btn secondary" style="align-self:flex-start" href="#admin">${icon('shield', 'sm')}Open Admin Console</a>`) : ''}
       </div>`;
   }
 
+  // The Admin Console has its own layout (no notice sidebar). It is only reachable when the server
+  // says you are an administrator, and Firestore's rules re-check that on every read and write.
   function viewAdmin() {
     const users = [...account.users].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const blocked = users.filter((u) => u.blocked).length;
@@ -2326,22 +2108,28 @@
         </div>`;
     }).join('');
     return `
-      <div class="page-header"><div><h1>Admin panel</h1><p>Manage people. Notices are private to each person, so administrators can’t read them.</p></div></div>
-      <section class="stats" aria-label="Admin summary">
-        ${statCard('#admin', 'user', users.length, 'People', 'Signed up so far', 'violet')}
-        ${statCard('#admin', 'shield', blocked, 'Blocked', blocked ? 'Can’t use the board' : 'Nobody blocked', 'rose')}
-        ${statCard('#notices', 'inbox', state.notices.length, 'Your notices', 'Only you can see these', 'indigo')}
-        ${statCard('#deadlines', 'calendarClock', counts().upcoming, 'Your upcoming', 'Across your notices', 'emerald')}
-      </section>
-      <section class="panel" aria-labelledby="people-title">
-        <div style="padding:16px 16px 6px">${sectionHeader('people-title', 'People')}</div>
-        <div class="user-list">${rows || '<p class="widget-empty">No one has signed up yet.</p>'}</div>
-      </section>
-      <section class="panel mine" aria-labelledby="board-title">
-        ${sectionHeader('board-title', 'Sample notices')}
-        <p class="admin-note">Notices are private: nobody, including administrators, can read or change another person’s notices. You can add the 13 fictional sample notices to your own account to try the app.</p>
-        <div><button type="button" class="btn secondary" data-action="admin-seed">${icon('database', 'sm')}Add sample notices</button></div>
-      </section>`;
+      <div class="console">
+        <header class="console-bar">
+          <a class="btn secondary" href="#notices">${icon('chevronLeft', 'sm')}Back to DeadlineDeck</a>
+          <div class="console-title"><h1>Admin Console</h1><p>People and settings. Notices stay private, so administrators can’t read them.</p></div>
+          <span class="pill admin">Administrator</span>
+        </header>
+        <section class="nt-stats console-stats" aria-label="Summary">
+          <div class="nt-stat"><strong>${users.length}</strong><span>People</span></div>
+          <div class="nt-stat is-sage"><strong>${users.length - blocked}</strong><span>Active</span></div>
+          <div class="nt-stat"><strong>${blocked}</strong><span>Blocked</span></div>
+        </section>
+        <section class="panel" aria-labelledby="people-title">
+          <div style="padding:14px 16px 4px">${sectionHeader('people-title', 'People')}</div>
+          <div class="user-list">${rows || '<p class="widget-empty">No one has signed up yet.</p>'}</div>
+        </section>
+        <section class="panel mine" aria-labelledby="board-title">
+          ${sectionHeader('board-title', 'Administrative settings')}
+          <p class="admin-note">Admin access is decided by the server: your account must be listed in the <code>admins</code> collection or be the verified owner email. Hiding a button is never the protection.</p>
+          <p class="admin-note">You can add the fictional sample notices to your own account to try the app.</p>
+          <div><button type="button" class="btn secondary" data-action="admin-seed">${icon('database', 'sm')}Add sample notices</button></div>
+        </section>
+      </div>`;
   }
 
   async function adminBlock(uid, block) {
@@ -2401,11 +2189,17 @@
       if (e.target.matches('select[data-action="sort"]')) {
         filtersFor(state.route).sort = e.target.value;
         render();
-      } else if (e.target.matches('select[data-action="dash-cat-select"]')) {
-        state.dashCat = e.target.value;
+      } else if (e.target.matches('select[data-action="cat-select"]')) {
+        filtersFor(state.route).category = e.target.value;
         render();
-      } else if (e.target.matches('select[data-action="dash-sort"]')) {
-        state.dashSort = e.target.value;
+      } else if (e.target.matches('select[data-action="priority-select"]')) {
+        filtersFor(state.route).priority = e.target.value;
+        render();
+      } else if (e.target.matches('select[data-action="status-select"]')) {
+        filtersFor(state.route).status = e.target.value;
+        render();
+      } else if (e.target.matches('select[data-action="dl-cat-select"]')) {
+        state.dlCategory = e.target.value;
         render();
       }
     });
@@ -2426,10 +2220,6 @@
         if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
         return;
       }
-      if (!e.target.matches || !e.target.matches('#dash-search')) return;
-      state.dashSearch = e.target.value;
-      const box = document.getElementById('dash-list');
-      if (box) box.innerHTML = dashListHTML();
     });
     els.search.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || modals.length) return;
