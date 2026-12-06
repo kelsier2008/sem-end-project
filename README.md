@@ -18,8 +18,10 @@ Notices are saved in your browser (localStorage key `campusboard:notices`), so t
 ## Accounts and admin (optional)
 
 DeadlineDeck can run with real sign-in: everyone gets their own dashboard (their own read and
-starred notices), notices are shared on one board, and a separate **admin sign-in page**
-(`admin.html`) lets only the owner in to see everyone who signed up and block people.
+starred notices), every person's notices are private to their own account (enforced by the
+Firestore security rules, so nobody else can read them), and a separate **admin sign-in page**
+(`admin.html`) lets only the owner in to see everyone who signed up and block people. The owner can manage
+people but cannot read anyone's notices.
 
 It uses Firebase (free plan). The login page is shown first every time the app is opened (a sign-in lasts only until the
 tab is closed). Until `firebase-config.js` is filled in, people create an account and sign in with that exact email and

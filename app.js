@@ -30,12 +30,15 @@
 
   // Pages, in sidebar order. `count` adds a live number badge.
   const ROUTES = {
-    dashboard: { label: 'Dashboard', icon: 'grid' },
+    dashboard: { label: 'Overview', icon: 'grid' },
     notices: { label: 'All Notices', icon: 'inbox' },
-    important: { label: 'Important', icon: 'star', count: (c) => c.starred },
-    unread: { label: 'Unread', icon: 'mail', count: (c) => c.unread },
-    deadlines: { label: 'Upcoming Deadlines', icon: 'calendarClock', count: (c) => c.upcoming },
+    deadlines: { label: 'Upcoming', icon: 'calendarClock', count: (c) => c.upcoming },
+    calendar: { label: 'Calendar', icon: 'calendarDays' },
+    completed: { label: 'Completed', icon: 'checkCircle' },
+    categories: { label: 'Categories', icon: 'tag' },
     notifications: { label: 'Notifications', icon: 'bell', count: (c) => c.notif },
+    important: { label: 'Important', icon: 'star', nav: false },
+    unread: { label: 'Unread', icon: 'mail', nav: false },
     preferences: { label: 'Settings', icon: 'sliders' },
   };
 
@@ -43,9 +46,15 @@
   const FEEDS = {
     notices: {
       title: 'All notices',
-      sub: 'Every announcement from every department, in one feed.',
+      sub: 'Every notice in your workspace, in one place.',
       base: () => true,
-      emptyIcon: 'inbox', emptyTitle: 'No notices yet', emptyText: 'Add the first one, or restore the sample notices in Settings.',
+      emptyIcon: 'inbox', emptyTitle: 'No notices found', emptyText: 'Add your first notice to get started.',
+    },
+    completed: {
+      title: 'Completed',
+      sub: 'Notices you’ve marked as done.',
+      base: (n) => n.done,
+      emptyIcon: 'checkCircle', emptyTitle: 'Nothing completed yet', emptyText: 'Mark a notice complete and it will be kept here.',
     },
     important: {
       title: 'Important',
@@ -101,6 +110,11 @@
     clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
     rupee: '<path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3M9 13c6.667 0 6.667-10 0-10"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
   };
 
   // ===================================================================
@@ -209,6 +223,7 @@
       link,
       read: !!n.read,
       starred: !!n.starred,
+      done: !!n.done,
       source: n.source === 'user' ? 'user' : 'sample',
       createdAt: date(n.createdAt) || date(n.publishedAt) || new Date().toISOString(),
     };
@@ -281,17 +296,24 @@
     filters: {}, // one filter set per feed page
     dlCategory: 'all',
     pastOpen: false,
+    dashCat: 'all',
+    dashSort: 'deadline',
+    dashSearch: '',
+    cal: { y: new Date().getFullYear(), m: new Date().getMonth() },
+    calSel: null,
+    justDone: null,
   };
 
   const byId = (id) => state.notices.find((n) => n.id === id);
   const isPast = (n, now = new Date()) => !!n.deadline && ms(n.deadline) < now.getTime();
   const upcomingList = (now = new Date()) =>
-    state.notices.filter((n) => n.deadline && ms(n.deadline) >= now.getTime()).sort((a, b) => ms(a.deadline) - ms(b.deadline));
+    state.notices.filter((n) => !n.done && n.deadline && ms(n.deadline) >= now.getTime()).sort((a, b) => ms(a.deadline) - ms(b.deadline));
 
   function counts() {
     return {
       unread: state.notices.filter((n) => !n.read).length,
       starred: state.notices.filter((n) => n.starred).length,
+      done: state.notices.filter((n) => n.done).length,
       upcoming: upcomingList().length,
       notif: unseenAlerts().length,
     };
@@ -312,7 +334,7 @@
   function alertList(now = new Date()) {
     const out = [];
     state.notices.forEach((n) => {
-      if (!n.deadline) return;
+      if (!n.deadline || n.done) return;
       const dl = deadlineInfo(n, now);
       let level = null;
       if (dl.past) {
@@ -428,13 +450,20 @@
     return `<div class="${cls}">${icon(iconName, 'xs')}<span>${esc(dl.rel)} · ${esc(fmtDateTime(dl.date))}</span></div>`;
   }
 
+  function doneButton(n) {
+    const label = n.done ? `Mark “${n.title}” as not complete` : `Mark “${n.title}” as complete`;
+    return `<button class="text-btn done-btn" data-action="toggle-done" data-id="${esc(n.id)}" aria-pressed="${n.done}" aria-label="${esc(label)}">${icon('checkCircle', 'xs')}${n.done ? 'Completed' : 'Mark complete'}</button>`;
+  }
+
   function noticeCard(n) {
     const id = esc(n.id);
+    const key = !n.done && (n.priority === 'high' || n.starred);
+    const cls = ['notice-card', key ? 'is-key' : '', n.done ? 'is-done' : '', state.justDone === n.id ? 'just-done' : ''].filter(Boolean).join(' ');
     return `
-      <article class="notice-card" data-cat="${esc(n.category)}">
+      <article class="${cls}" data-cat="${esc(n.category)}">
         <div class="badges">
           <span class="cat-badge" data-cat="${esc(n.category)}">${esc(n.category)}</span>
-          ${n.priority === 'high' ? '<span class="urgent">Urgent</span>' : ''}
+          ${n.priority === 'high' ? '<span class="prio">Urgent</span>' : ''}
           ${n.read ? '' : '<span class="unread-label"><span class="dot"></span>Unread</span>'}
           ${starButton(n)}
         </div>
@@ -447,9 +476,7 @@
           <span>${icon('clock', 'xs')}${esc(fmtPosted(n.publishedAt))}</span>
         </div>
         <div class="card-actions">
-          <button class="text-btn" data-action="toggle-read" data-id="${id}">
-            ${n.read ? `${icon('mail', 'xs')}Mark as unread` : `${icon('check', 'xs')}Mark as read`}
-          </button>
+          ${doneButton(n)}
           <span class="spacer"></span>
           <button class="text-btn strong" data-action="open" data-id="${id}" aria-label="View details: ${esc(n.title)}">View details ${icon('arrowRight', 'xs')}</button>
         </div>
@@ -488,9 +515,11 @@
   const addButton = (cls = 'primary') => `<button class="btn ${cls}" data-action="add">${icon('plus', 'sm')}Add notice</button>`;
 
   function navHTML(c) {
-    return Object.keys(ROUTES).map((key) => {
+    const keys = Object.keys(ROUTES).filter((k) => ROUTES[k].nav !== false);
+    keys.sort((x, y) => (x === 'preferences') - (y === 'preferences'));
+    return keys.map((key) => {
       const r = ROUTES[key];
-      const active = state.route === key;
+      const active = state.route === key || (r.nav !== false && key === 'notices' && ['important', 'unread'].includes(state.route));
       const count = r.count ? r.count(c) : 0;
       return `
         <a class="nav-item${active ? ' is-active' : ''}" href="#${key}" data-nav="${key}" ${active ? 'aria-current="page"' : ''} title="${esc(r.label)}">
@@ -498,6 +527,13 @@
           ${count ? `<span class="nav-count"><span class="sr-only">(</span>${count}<span class="sr-only">)</span></span>` : ''}
         </a>`;
     }).join('');
+  }
+
+  // Phone: a bottom tab bar with the pages used most, plus a "More" button for the full menu.
+  function tabbarHTML() {
+    const tab = (key, label, ic) => `<a href="#${key}" data-nav="${key}" class="${state.route === key ? 'is-active' : ''}" ${state.route === key ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
+    return `${tab('dashboard', 'Overview', 'grid')}${tab('notices', 'Notices', 'inbox')}${tab('deadlines', 'Upcoming', 'calendarClock')}${tab('calendar', 'Calendar', 'calendarDays')}
+      <button type="button" data-action="menu" aria-label="More">${icon('more')}<span>More</span></button>`;
   }
 
   // ===================================================================
@@ -520,38 +556,62 @@
       </a>`;
   }
 
+  const SOON_DAYS = 3;
+
+  function dashList(now = new Date()) {
+    const q = state.dashSearch;
+    const cat = state.dashCat;
+    const list = upcomingList(now).filter((n) => matchesSearch(n, q) && (cat === 'all' || n.category === cat));
+    if (state.dashSort === 'newest') list.sort(SORTS.newest);
+    else if (state.dashSort === 'priority') list.sort((x, y) => (y.priority === 'high') - (x.priority === 'high') || ms(x.deadline) - ms(y.deadline));
+    return list;
+  }
+
+  function dashListHTML() {
+    const now = new Date();
+    const list = dashList(now);
+    if (list.length) {
+      const shown = list.slice(0, 6);
+      return `<div class="card-grid">${shown.map(noticeCard).join('')}</div>${list.length > shown.length ? `<p class="result-count">Showing ${shown.length} of ${list.length}. <a class="link-btn" href="#deadlines">View all</a></p>` : ''}`;
+    }
+    if (!state.notices.length) {
+      return emptyState('inbox', 'No notices found', 'Add your first notice and its deadline will show up here.', addButton(), true);
+    }
+    if (state.dashSearch.trim() || state.dashCat !== 'all') {
+      return emptyState('search', 'No notices found', 'Try a different search or category.', '<button class="btn secondary" data-action="clear-dash">Clear search</button>', true);
+    }
+    return emptyState('leaf', 'You’re all caught up!', 'No upcoming deadlines. Enjoy the calm.', '', true);
+  }
+
   function viewDashboard() {
     const now = new Date();
     const c = counts();
     const upcoming = upcomingList(now);
-    const soon = upcoming.filter((n) => dayDiff(now, new Date(n.deadline)) <= 2).length;
-    const high = state.notices.filter((n) => n.priority === 'high' && !isPast(n, now)).sort(SORTS.deadline).slice(0, 4);
-    const latest = [...state.notices].sort(SORTS.newest).slice(0, 5);
-    const mine = state.notices.filter((n) => (accountMode() ? n.mine : n.source === 'user')).sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).slice(0, 4);
+    const high = state.notices.filter((n) => n.priority === 'high' && !n.done && !isPast(n, now)).sort(SORTS.deadline).slice(0, 4);
+    const mine = [...state.notices].sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).slice(0, 4);
     const next = upcoming[0] ? deadlineInfo(upcoming[0], now) : null;
     const nextHint = !next ? 'Nothing coming up'
       : next.days === 0 ? 'Next one is due today'
         : next.days === 1 ? 'Next one is due tomorrow'
           : `Next one is in ${next.days} days`;
     const showHint = !accountMode() && !hintDismissed() && state.notices.some((n) => n.source === 'sample');
+    const chip = (value, label) => `<button class="chip"${value === 'all' ? '' : ` data-cat="${value}"`} data-action="dash-category" data-value="${value}" aria-pressed="${state.dashCat === value}">${esc(label)}</button>`;
+    const opt = (v, l) => `<option value="${v}"${state.dashSort === v ? ' selected' : ''}>${l}</option>`;
 
     return `
-      <section class="hero" aria-labelledby="hero-title">
-        <p class="hero-date">${person() ? `Hi ${esc(String(person().name).split(' ')[0])} · ` : ''}${esc(longDate(now))}</p>
-        <h1 id="hero-title">Stay updated. Never miss a deadline.</h1>
-        <p class="hero-sub">Your campus announcements, all in one place.</p>
-        <p class="hero-summary">${icon('bell', 'sm')}<span>${esc(summaryText(c.unread, soon))}</span></p>
-        <div class="hero-actions">
-          ${addButton()}
-          <a class="btn secondary" href="#deadlines">View deadlines</a>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">${esc(longDate(now))}</p>
+          <h1 id="hero-title">Your workspace.</h1>
+          <p class="lede">Everything important, all in one place.</p>
         </div>
-      </section>
+        <button class="btn dark lg" data-action="add">${icon('plus', 'sm')}Add notice</button>
+      </header>
 
       <section class="stats" aria-label="Summary">
-        ${statCard('#notices', 'inbox', state.notices.length, 'Total notices', 'Across all departments', 'indigo')}
-        ${statCard('#unread', 'mail', c.unread, 'Unread notices', c.unread ? 'Waiting for you' : 'All caught up', 'blue')}
-        ${statCard('#important', 'star', c.starred, 'Important', 'Starred by you', 'amber')}
-        ${statCard('#deadlines', 'calendarClock', c.upcoming, 'Upcoming deadlines', nextHint, 'emerald')}
+        ${statCard('#notices', 'inbox', state.notices.length, 'Total notices', 'In your workspace', 'violet')}
+        ${statCard('#deadlines', 'calendarClock', c.upcoming, 'Upcoming', nextHint, 'indigo')}
+        ${statCard('#completed', 'checkCircle', c.done, 'Completed', c.done ? 'Marked as done' : 'Nothing finished yet', 'emerald')}
       </section>
 
       ${showHint ? `
@@ -563,35 +623,130 @@
 
       <div class="columns">
         <div class="col">
-          <section class="section" aria-labelledby="high-title">
-            ${sectionHeader('high-title', 'High-priority announcements', '#notices', 'All notices')}
-            ${high.length
-              ? `<div class="card-grid">${high.map(noticeCard).join('')}</div>`
-              : emptyState('checkCircle', 'No high-priority notices', 'Urgent announcements will appear here.')}
-          </section>
-          <section class="section" aria-labelledby="latest-title">
-            ${sectionHeader('latest-title', 'Latest notices', '#notices', 'View all')}
-            ${latest.length
-              ? `<div class="panel list-panel">${latest.map((n) => noticeRow(n, `${n.department} · ${fmtPosted(n.publishedAt)}`)).join('')}</div>`
-              : emptyState('inbox', 'No notices yet', 'Add a notice or restore the samples in Settings.')}
+          <section class="section" aria-labelledby="dl-main-title">
+            <div class="section-header">
+              <h2 id="dl-main-title">Upcoming deadlines</h2>
+              <a class="section-link" href="#deadlines">View all ${icon('arrowRight', 'xs')}</a>
+            </div>
+            <div class="toolbar">
+              <label class="field-search">${icon('search', 'sm')}<span class="sr-only">Search upcoming deadlines</span>
+                <input id="dash-search" type="search" placeholder="Search deadlines" value="${esc(state.dashSearch)}" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="sort">
+                <span class="sr-only">Sort deadlines</span>
+                ${icon('sort', 'sm lead')}
+                <select data-action="dash-sort">${opt('deadline', 'Nearest deadline')}${opt('newest', 'Newest first')}${opt('priority', 'Priority first')}</select>
+                ${icon('chevron', 'sm trail')}
+              </label>
+            </div>
+            <div class="chips scroll" role="group" aria-label="Filter by category">
+              ${chip('all', 'All')}${CATEGORIES.map((cat) => chip(cat, cat)).join('')}
+            </div>
+            <div id="dash-list" aria-live="polite">${dashListHTML()}</div>
           </section>
         </div>
 
         <div class="col side">
-          <section class="panel widget" aria-labelledby="dl-title">
-            ${sectionHeader('dl-title', 'Upcoming deadlines', '#deadlines', upcoming.length ? `See all ${upcoming.length}` : 'Open')}
-            ${upcoming.length
-              ? upcoming.slice(0, 5).map((n) => deadlineRow(n, { withCategory: true })).join('')
-              : '<p class="widget-empty">No upcoming deadlines. Enjoy the calm.</p>'}
+          <section class="panel widget" aria-labelledby="high-title">
+            ${sectionHeader('high-title', 'Needs attention')}
+            ${high.length
+              ? high.map((n) => deadlineRow(n, { withCategory: true })).join('')
+              : '<p class="widget-empty">No urgent notices right now.</p>'}
           </section>
           <section class="panel mine" aria-labelledby="mine-title">
-            ${sectionHeader('mine-title', 'Recently added by you')}
+            ${sectionHeader('mine-title', 'Recently added')}
             ${mine.length
               ? `<div class="list">${mine.map((n) => noticeRow(n, `${n.category} · ${fmtPosted(n.publishedAt)}`)).join('')}</div>`
-              : emptyState('pencil', 'Nothing added yet', (accountMode() ? 'Notices you post appear here.' : 'Notices you post from this browser appear here.'), addButton('secondary'))}
+              : emptyState('pencil', 'Nothing added yet', 'Notices you add appear here, and only you can see them.', addButton('secondary'))}
           </section>
         </div>
       </div>`;
+  }
+
+  // ---- Calendar: a month grid of deadlines ----
+  const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  function viewCalendar() {
+    const now = new Date();
+    const { y, m } = state.cal;
+    const first = new Date(y, m, 1);
+    const lead = (first.getDay() + 6) % 7; // weeks start on Monday
+    const todayKey = dayKey(now);
+    const byDay = {};
+    state.notices.forEach((n) => { if (n.deadline) (byDay[dayKey(new Date(n.deadline))] = byDay[dayKey(new Date(n.deadline))] || []).push(n); });
+    const monthKeyPrefix = `${y}-${pad(m + 1)}-`;
+    const sel = state.calSel && state.calSel.startsWith(monthKeyPrefix) ? state.calSel : (todayKey.startsWith(monthKeyPrefix) ? todayKey : `${monthKeyPrefix}01`);
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(y, m, 1 - lead + i);
+      const key = dayKey(d);
+      const items = byDay[key] || [];
+      const cats = [...new Set(items.map((n) => n.category))];
+      const dots = cats.slice(0, 3).map((cat) => `<i data-cat="${cat}"></i>`).join('') + (items.length > 3 ? `<i class="more">+${items.length - 3}</i>` : '');
+      const out = d.getMonth() !== m;
+      const label = `${d.getDate()} ${MONTHS_LONG[d.getMonth()]}${items.length ? `, ${plural(items.length, 'deadline')}` : ''}${key === todayKey ? ', today' : ''}`;
+      cells.push(`<button type="button" class="cal-day${out ? ' is-out' : ''}${key === todayKey ? ' is-today' : ''}" data-action="cal-day" data-value="${key}" aria-pressed="${key === sel}" aria-label="${esc(label)}"><span>${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`);
+    }
+    const selItems = (byDay[sel] || []).sort((a, b) => ms(a.deadline) - ms(b.deadline));
+    const selDate = new Date(Number(sel.slice(0, 4)), Number(sel.slice(5, 7)) - 1, Number(sel.slice(8, 10)));
+    const upcoming = upcomingList(now).slice(0, 5);
+    return `
+      <div class="page-header"><div><h1>Calendar</h1><p>Your deadlines, month by month.</p></div>${addButton()}</div>
+      <div class="cal">
+        <section class="cal-card" aria-label="Month calendar">
+          <div class="cal-head">
+            <h2 aria-live="polite">${MONTHS_LONG[m]} ${y}</h2>
+            <button class="btn secondary" data-action="cal-today">Today</button>
+            <button class="icon-btn" data-action="cal-prev" aria-label="Previous month">${icon('chevronLeft')}</button>
+            <button class="icon-btn" data-action="cal-next" aria-label="Next month">${icon('chevronRight')}</button>
+          </div>
+          <div class="cal-grid" role="group" aria-label="Days">
+            ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="cal-dow" aria-hidden="true">${d}</div>`).join('')}
+            ${cells.join('')}
+          </div>
+          <div class="cal-legend">${CATEGORIES.map((cat) => `<span data-cat="${cat}"><i></i>${cat}</span>`).join('')}</div>
+        </section>
+        <aside class="cal-side">
+          <section aria-labelledby="cal-sel">
+            <h3 id="cal-sel">${esc(longDate(selDate))}</h3>
+            ${selItems.length
+              ? `<div class="cal-list">${selItems.map((n) => deadlineRow(n, { withCategory: true })).join('')}</div>`
+              : '<p class="widget-empty">No deadlines on this day.</p>'}
+          </section>
+          <section aria-labelledby="cal-up">
+            <h3 id="cal-up">Coming up</h3>
+            ${upcoming.length
+              ? `<div class="cal-list">${upcoming.map((n) => deadlineRow(n, { withCategory: true })).join('')}</div>`
+              : '<p class="widget-empty">No upcoming deadlines.</p>'}
+          </section>
+        </aside>
+      </div>`;
+  }
+
+  // ---- Categories ----
+  const CATEGORY_INFO = {
+    Exams: 'Tests, timetables and results.',
+    Assignments: 'Submissions, projects and lab work.',
+    Events: 'Talks, fests, clubs and trips.',
+    Fees: 'Payments, fines and scholarships.',
+  };
+  function viewCategories() {
+    const now = new Date();
+    const cards = CATEGORIES.map((cat) => {
+      const all = state.notices.filter((n) => n.category === cat);
+      const up = all.filter((n) => !n.done && n.deadline && !isPast(n, now)).length;
+      const done = all.filter((n) => n.done).length;
+      return `
+        <button type="button" class="cat-card" data-cat="${cat}" data-action="cat-open" data-value="${cat}" aria-label="${esc(`${cat}: ${plural(all.length, 'notice')}. Open`)}">
+          <span class="tile">${icon(CATEGORY_ICON[cat])}</span>
+          <h3>${cat}</h3>
+          <p>${CATEGORY_INFO[cat]}</p>
+          <span class="cat-stats"><span><strong>${all.length}</strong>Total</span><span><strong>${up}</strong>Upcoming</span><span><strong>${done}</strong>Completed</span></span>
+        </button>`;
+    }).join('');
+    return `
+      <div class="page-header"><div><h1>Categories</h1><p>Browse your notices by type.</p></div>${addButton()}</div>
+      <div class="cat-grid">${cards}</div>`;
   }
 
   function viewFeed(page) {
@@ -655,7 +810,7 @@
   function viewDeadlines() {
     const now = new Date();
     const cat = state.dlCategory;
-    const withDeadline = state.notices.filter((n) => n.deadline && matchesSearch(n, state.search) && (cat === 'all' || n.category === cat));
+    const withDeadline = state.notices.filter((n) => n.deadline && !n.done && matchesSearch(n, state.search) && (cat === 'all' || n.category === cat));
     const upcoming = withDeadline.filter((n) => !isPast(n, now)).sort((a, b) => ms(a.deadline) - ms(b.deadline));
     const past = withDeadline.filter((n) => isPast(n, now)).sort((a, b) => ms(b.deadline) - ms(a.deadline));
     const days = (n) => dayDiff(now, new Date(n.deadline));
@@ -749,6 +904,9 @@
     important: () => viewFeed('important'),
     unread: () => viewFeed('unread'),
     deadlines: viewDeadlines,
+    calendar: viewCalendar,
+    completed: () => viewFeed('completed'),
+    categories: viewCategories,
     notifications: viewNotifications,
     preferences: viewSettings,
     admin: viewAdmin,
@@ -793,12 +951,15 @@
       markAlertsSeen(alertList());
     }
     state.shownRoute = state.route;
+    els.app.dataset.route = state.route;
     els.nav.innerHTML = navHTML(counts());
     if (person()) {
       const note = document.querySelector('.sidebar .storage-note');
       const html = storageNoteHTML();
       if (note && note.dataset.sig !== html) { note.innerHTML = html; note.dataset.sig = html; }
     }
+    const tabbar = document.getElementById('tabbar');
+    if (tabbar) tabbar.innerHTML = tabbarHTML();
     els.view.innerHTML = VIEWS[state.route]();
     if (els.search.value !== state.search) els.search.value = state.search;
     document.title = state.route === 'dashboard' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
@@ -1016,19 +1177,20 @@
           <div><dt>Published</dt><dd>${esc(fmtDateTime(new Date(n.publishedAt)))}</dd></div>
           <div><dt>Deadline</dt><dd>${dl ? `${esc(fmtDateTime(dl.date))} (${esc(dl.rel.toLowerCase())})` : 'No deadline'}</dd></div>
           <div><dt>Priority</dt><dd>${n.priority === 'high' ? 'High (urgent)' : 'Normal'}</dd></div>
-          <div><dt>Status</dt><dd>${n.read ? 'Read' : 'Unread'}${n.starred ? ' · Starred' : ''}</dd></div>
+          <div><dt>Status</dt><dd>${n.done ? 'Completed' : n.read ? 'Read' : 'Unread'}${n.starred ? ' · Starred' : ''}</dd></div>
         </dl>
         <p class="source-note">${icon('info', 'sm')}<span>${mine
-          ? (accountMode() ? (n.mine ? 'You posted this notice. Only you and an administrator can edit or delete it.' : 'Posted by someone else. As an administrator, you can edit or delete it.') : 'You added this notice in this browser. Only you can see it, edit it or delete it.')
-          : (accountMode() ? `Shared by ${esc(n.author || 'a classmate')}. Only the person who posted it, or an administrator, can edit it.` : 'Sample announcement for this prototype. It is fictional and can’t be edited.')}</span></p>
+          ? (accountMode() ? 'This notice is private to your account. Only you can see, edit or delete it.' : 'You added this notice in this browser. Only you can see it, edit it or delete it.')
+          : 'Sample announcement for this prototype. It is fictional and can’t be edited.'}</span></p>
       </div>
       <div class="modal-footer">
+        <button class="btn secondary" data-action="toggle-done" data-id="${id}" aria-pressed="${n.done}">${icon('checkCircle', 'sm')}${n.done ? 'Completed' : 'Mark complete'}</button>
         <button class="btn secondary" data-action="toggle-star" data-id="${id}" aria-pressed="${n.starred}">${icon('star', 'sm star-fill')}${n.starred ? 'Starred' : 'Star as important'}</button>
         <button class="btn secondary" data-action="toggle-read" data-id="${id}">${n.read ? `${icon('mail', 'sm')}Mark as unread` : `${icon('mailOpen', 'sm')}Mark as read`}</button>
         <span class="spacer"></span>
         ${mine ? `
           <button class="btn secondary" data-action="delete" data-id="${id}">${icon('trash', 'sm')}Delete</button>
-          <button class="btn primary" data-action="edit" data-id="${id}">${icon('pencil', 'sm')}Edit</button>` : ''}
+          <button class="btn dark" data-action="edit" data-id="${id}">${icon('pencil', 'sm')}Edit</button>` : ''}
       </div>`;
   }
 
@@ -1058,7 +1220,7 @@
     if (!n || n.source !== 'user') return;
     const ok = await confirmDialog({
       title: 'Delete this notice?',
-      message: `“${n.title}” will be removed from this browser. This can’t be undone.`,
+      message: `“${n.title}” will be removed from ${accountMode() ? 'your account' : 'this browser'}. This can’t be undone.`,
       confirmLabel: 'Delete notice',
       danger: true,
     });
@@ -1123,7 +1285,7 @@
       <div class="modal-header">
         <div class="modal-titles">
           <h2 id="form-title" class="modal-title">${editing ? 'Edit notice' : 'Add a notice'}</h2>
-          <p class="modal-sub">${editing ? (accountMode() ? 'Update the notice. Everyone signed in will see the change.' : 'Update the notice you added. Changes are saved in this browser.') : 'Share an announcement or deadline with your class.'}</p>
+          <p class="modal-sub">${editing ? (accountMode() ? 'Update the notice. Only you can see it.' : 'Update the notice you added. Changes are saved in this browser.') : 'Add a notice or deadline to your private workspace.'}</p>
         </div>
         <button type="button" class="icon-btn sm" data-action="close-modal" aria-label="Close">${icon('x')}</button>
       </div>
@@ -1424,6 +1586,18 @@
     toast(n.read ? 'Marked as read' : 'Marked as unread');
   }
 
+  function toggleDone(id) {
+    const n = byId(id);
+    if (!n) return;
+    n.done = !n.done;
+    persist();
+    writeState('done', id, n.done);
+    state.justDone = n.done ? id : null;
+    renderAll();
+    if (n.done) setTimeout(() => { if (state.justDone === id) state.justDone = null; }, 700);
+    toast(n.done ? 'Marked as complete' : 'Moved back to upcoming');
+  }
+
   function toggleStar(id) {
     const n = byId(id);
     if (!n) return;
@@ -1481,6 +1655,14 @@
       case 'open': openDetails(id, captureFocus(document.body, t)); break;
       case 'toggle-read': toggleRead(id); break;
       case 'toggle-star': toggleStar(id); break;
+      case 'toggle-done': toggleDone(id); break;
+      case 'cal-prev': { const d = new Date(state.cal.y, state.cal.m - 1, 1); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = null; render(); break; }
+      case 'cal-next': { const d = new Date(state.cal.y, state.cal.m + 1, 1); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = null; render(); break; }
+      case 'cal-today': { const d = new Date(); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = dayKey(d); render(); break; }
+      case 'cal-day': state.calSel = value; render(); break;
+      case 'cat-open': filtersFor('notices').category = value; go('notices'); break;
+      case 'dash-category': state.dashCat = value; render(); break;
+      case 'clear-dash': state.dashSearch = ''; state.dashCat = 'all'; render(); break;
       case 'add': openForm(null, captureFocus(document.body, t)); break;
       case 'edit': editFromDetails(id); break;
       case 'delete': deleteNotice(id); break;
@@ -1551,7 +1733,7 @@
   // Accounts. Only active once firebase-config.js is filled in; until then the site
   // runs in demo mode (no sign-in, notices kept in this browser).
   // ===================================================================
-  const account = { user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {} }, users: [], unsubs: [], gen: 0, ready: false };
+  const account = { user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {}, done: {} }, users: [], unsubs: [], gen: 0, ready: false };
   const PANEL_TONE = { contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber', user: 'blue', shield: 'rose' };
   const authRoot = () => document.getElementById('auth-root');
 
@@ -1581,7 +1763,7 @@
   function teardownAccount() {
     const wasSignedIn = !!account.user;
     account.unsubs.forEach((u) => { try { u(); } catch (e) { /* already closed */ } });
-    Object.assign(account, { unsubs: [], user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {} }, users: [], ready: false });
+    Object.assign(account, { unsubs: [], user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {}, done: {} }, users: [], ready: false });
     delete ROUTES.admin;
     while (modals.length) closeTop({ restore: false });
     state.notices = [];
@@ -1589,30 +1771,37 @@
     state.notifNew = null;
     toasted.clear();
     state.filters = {};
+    state.dashCat = 'all'; state.dashSort = 'deadline'; state.dashSearch = ''; state.calSel = null; state.justDone = null;
+    state.dlCategory = 'all';
     state.search = '';
     state.route = 'dashboard';
     if (els.search) els.search.value = '';
     // Wipe the screen too, so nothing from the previous person is left in the page.
     if (els.view) els.view.innerHTML = '';
     if (els.nav) els.nav.innerHTML = '';
+    const tb = document.getElementById('tabbar');
+    if (tb) tb.innerHTML = '';
     const note = document.querySelector('.sidebar .storage-note');
     if (note) { note.innerHTML = ''; delete note.dataset.sig; }
     // Leave an #admin link alone while signing in; only clear it when someone signs out.
-    if (wasSignedIn && location.hash === '#admin') history.replaceState(null, '', location.pathname + location.search + '#dashboard');
+    // Pop-ups carry notice titles, so they go too; the next person starts on the Overview page.
+    if (els.toasts) els.toasts.innerHTML = '';
+    if (wasSignedIn && location.hash !== '#dashboard') history.replaceState(null, '', location.pathname + location.search + '#dashboard');
   }
 
   // Turns the shared notices plus this person's own marks into what the pages draw.
   function rebuildAccountNotices() {
     const uid = account.user.uid;
-    state.notices = account.raw.map((r) => {
+    state.notices = account.raw.filter((r) => r.authorUid === uid).map((r) => {
       const n = normalize(Object.assign({}, r, { source: 'user' }));
       if (!n) return null;
       n.authorUid = r.authorUid;
       n.mine = r.authorUid === uid;
-      n.canEdit = n.mine || account.admin;
-      n.source = n.canEdit ? 'user' : 'sample';
+      n.canEdit = true;
+      n.source = 'user';
       n.read = !!account.us.read[r.id];
       n.starred = !!account.us.starred[r.id];
+      n.done = !!account.us.done[r.id];
       return n;
     }).filter(Boolean);
   }
@@ -1683,8 +1872,8 @@
       renderAll();
     };
     const onErr = (e) => { if (gen === account.gen) handleDbError(e); };
-    account.unsubs.push(CBAccount.subscribeNotices((list) => { account.raw = list; gotNotices = true; maybeReady(); }, onErr));
-    account.unsubs.push(CBAccount.subscribeState(user.uid, (s) => { account.us = { read: s.read || {}, starred: s.starred || {} }; gotState = true; maybeReady(); }, onErr));
+    account.unsubs.push(CBAccount.subscribeNotices(user.uid, (list) => { account.raw = list; gotNotices = true; maybeReady(); }, onErr));
+    account.unsubs.push(CBAccount.subscribeState(user.uid, (s) => { account.us = { read: s.read || {}, starred: s.starred || {}, done: s.done || {} }; gotState = true; maybeReady(); }, onErr));
     // Firestore doesn't re-check rules for listeners that are already open, so watch this
     // person's own profile and lock them out the moment an administrator blocks them.
     account.unsubs.push(CBAccount.subscribeProfile(user.uid, (p) => {
@@ -1729,6 +1918,8 @@
     if (els.search) els.search.value = '';
     if (els.view) els.view.innerHTML = '';
     if (els.nav) els.nav.innerHTML = '';
+    const tb = document.getElementById('tabbar');
+    if (tb) tb.innerHTML = '';
     const note = document.querySelector('.sidebar .storage-note');
     if (note) { note.innerHTML = ''; delete note.dataset.sig; }
   }
@@ -1815,20 +2006,20 @@
         </div>`;
     }).join('');
     return `
-      <div class="page-header"><div><h1>Admin panel</h1><p>Manage people and the shared notice board. Only administrators can see this page.</p></div></div>
+      <div class="page-header"><div><h1>Admin panel</h1><p>Manage people. Notices are private to each person, so administrators can’t read them.</p></div></div>
       <section class="stats" aria-label="Admin summary">
         ${statCard('#admin', 'user', users.length, 'People', 'Signed up so far', 'violet')}
         ${statCard('#admin', 'shield', blocked, 'Blocked', blocked ? 'Can’t use the board' : 'Nobody blocked', 'rose')}
-        ${statCard('#notices', 'inbox', state.notices.length, 'Notices', 'On the shared board', 'indigo')}
-        ${statCard('#deadlines', 'calendarClock', counts().upcoming, 'Upcoming deadlines', 'Across all notices', 'emerald')}
+        ${statCard('#notices', 'inbox', state.notices.length, 'Your notices', 'Only you can see these', 'indigo')}
+        ${statCard('#deadlines', 'calendarClock', counts().upcoming, 'Your upcoming', 'Across your notices', 'emerald')}
       </section>
       <section class="panel" aria-labelledby="people-title">
         <div style="padding:16px 16px 6px">${sectionHeader('people-title', 'People')}</div>
         <div class="user-list">${rows || '<p class="widget-empty">No one has signed up yet.</p>'}</div>
       </section>
       <section class="panel mine" aria-labelledby="board-title">
-        ${sectionHeader('board-title', 'Notice board')}
-        <p class="admin-note">To remove a notice, open it and choose Delete: administrators can delete any notice. You can also add the 13 fictional sample notices to a new, empty board.</p>
+        ${sectionHeader('board-title', 'Sample notices')}
+        <p class="admin-note">Notices are private: nobody, including administrators, can read or change another person’s notices. You can add the 13 fictional sample notices to your own account to try the app.</p>
         <div><button type="button" class="btn secondary" data-action="admin-seed">${icon('database', 'sm')}Add sample notices</button></div>
       </section>`;
   }
@@ -1852,7 +2043,7 @@
     if (!account.admin) return;
     const ok = await confirmDialog({
       title: 'Add sample notices?',
-      message: 'This puts the 13 fictional sample notices on the shared board for everyone. Running it again just refreshes them.',
+      message: 'This adds the 13 fictional sample notices to your own account only. Running it again just refreshes them.',
       confirmLabel: 'Add samples',
     });
     if (!ok) return;
@@ -1889,6 +2080,9 @@
       if (e.target.matches('select[data-action="sort"]')) {
         filtersFor(state.route).sort = e.target.value;
         render();
+      } else if (e.target.matches('select[data-action="dash-sort"]')) {
+        state.dashSort = e.target.value;
+        render();
       }
     });
     // Remember whether "Past deadlines" is open across re-renders.
@@ -1896,6 +2090,13 @@
       if (e.target.matches && e.target.matches('details.past')) state.pastOpen = e.target.open;
     }, true);
     els.search.addEventListener('input', onSearchInput);
+    // The search box on the dashboard filters the deadline list in place, without losing focus.
+    document.addEventListener('input', (e) => {
+      if (!e.target.matches || !e.target.matches('#dash-search')) return;
+      state.dashSearch = e.target.value;
+      const box = document.getElementById('dash-list');
+      if (box) box.innerHTML = dashListHTML();
+    });
     els.search.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || modals.length) return;
       e.stopPropagation();
