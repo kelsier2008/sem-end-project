@@ -11,6 +11,11 @@ rules_version = '2';
 //   userState/{uid}   A person's own read / starred marks. Private to them.
 //   notices/{id}      Private notices. Only the person who created a notice can read,
 //                     change or delete it.
+//   notifSettings/{uid}  A person's own reminder settings. Private to them.
+//   notifications/{id}   Reminder history. Created only by the server; the owner can read them,
+//                        mark them read and delete them. Nobody else can see them.
+//   phones, phoneChallenges, pushSubs   Written and read only by the server (no rule = no access
+//                        from the browser). The owner may read their own verified phone number.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -118,6 +123,45 @@ service cloud.firestore {
         && request.resource.data.authorUid == resource.data.authorUid;
 
       allow delete: if notBlocked() && resource.data.authorUid == request.auth.uid;
+    }
+
+    // ---- Notification settings: each person's own choices ----
+    // (The verified phone number is NOT here: only the server can write it, so nobody can
+    // claim a number they haven't proved with a WhatsApp code.)
+    function validNotifSettings(d) {
+      return d.keys().hasOnly(['whatsapp', 'whatsappConsentAt', 'whatsappDisabledReason', 'push', 'urgent',
+                               'leadMinutes', 'timezone', 'updatedAt'])
+        && d.get('whatsapp', false) is bool
+        && d.get('push', false) is bool
+        && d.get('urgent', true) is bool
+        && (d.get('whatsappConsentAt', null) == null || (d.whatsappConsentAt is string && d.whatsappConsentAt.size() <= 40))
+        && (d.get('whatsappDisabledReason', null) == null || (d.whatsappDisabledReason is string && d.whatsappDisabledReason.size() <= 200))
+        && d.get('leadMinutes', [60]) is list && d.get('leadMinutes', [60]).size() >= 1 && d.get('leadMinutes', [60]).size() <= 4
+        && d.get('timezone', 'UTC') is string && d.get('timezone', 'UTC').size() <= 64
+        && d.get('updatedAt', '') is string;
+    }
+
+    match /notifSettings/{uid} {
+      allow read: if isOwner(uid) && notBlocked();
+      allow create, update: if isOwner(uid) && notBlocked() && validNotifSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ---- The person's own verified WhatsApp number (read-only here) ----
+    match /phones/{uid} {
+      allow get: if isOwner(uid) && notBlocked();
+      allow list, write: if false;
+    }
+
+    // ---- Reminder history ----
+    // Created by the server only. A list query must filter on uid == your own ID.
+    match /notifications/{id} {
+      allow read: if notBlocked() && resource.data.uid == request.auth.uid;
+      allow create: if false;
+      allow update: if notBlocked() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])
+        && request.resource.data.read is bool;
+      allow delete: if notBlocked() && resource.data.uid == request.auth.uid;
     }
   }
 }

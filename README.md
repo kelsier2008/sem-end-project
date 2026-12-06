@@ -44,6 +44,10 @@ Google's servers, so they can't be bypassed by editing the website in a browser.
 | `firebase-config.js` | Your Firebase settings (empty = demo mode) |
 | `firestore.rules` | Server-side security rules |
 | `SETUP-ACCOUNTS.md` | Step-by-step guide to turn accounts on |
+| `notifications.js` | Browser side of reminders: settings, history, push and WhatsApp opt-in calls |
+| `sw.js` | Service worker that shows push reminders when the site is closed |
+| `api/` | Small server (Vercel functions) that schedules and sends reminders |
+| `SETUP-NOTIFICATIONS.md` | Step-by-step guide to turn WhatsApp, push and server reminders on |
 
 ## Run it
 

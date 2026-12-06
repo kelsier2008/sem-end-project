@@ -1,0 +1,29 @@
+# Runs the reminder job every 5 minutes. (Vercel's free plan only allows daily cron jobs, so
+# GitHub's scheduler is used instead.) It just calls the site's /api/notify/dispatch endpoint;
+# the job itself runs on Vercel next to the other server code.
+#
+# One-time setup: in this repository's Settings -> Secrets and variables -> Actions, add
+#   CRON_SECRET   the same value you set as CRON_SECRET in Vercel
+#   SITE_URL      for example https://deadlinedeck.vercel.app  (no trailing slash)
+name: Send deadline reminders
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call the reminder endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$SITE_URL" ]; then echo "CRON_SECRET / SITE_URL not set; skipping."; exit 0; fi
+          curl --fail-with-body --silent --show-error --max-time 60 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/notify/dispatch"
