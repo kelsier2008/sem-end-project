@@ -1004,14 +1004,15 @@
     // WhatsApp
     const wa = srv && srv.whatsapp;
     let waBody;
-    if (loading) waBody = '';
-    else if (!wa) waBody = `<p class="nf-note">WhatsApp reminders aren’t set up on the server yet.</p>`;
-    else if (!N.phone) {
+    if (!N.phone) {
+      const phoneVal = f.phoneEdited ? f.phone : (v.phoneDraft || '');
+      const saved = !!v.phoneDraft && v.phoneDraft === phoneVal;
       waBody = `
-        <p class="nf-note">Verify your WhatsApp number first. We’ll send a 6-digit code to it on WhatsApp.</p>
+        <p class="nf-note">Enter the WhatsApp number that should get your reminders, with its country code (like +91 98765 43210). ${wa ? 'Then we’ll send a 6-digit code to it on WhatsApp to confirm it’s yours.' : 'You can save it now; confirming it with a code works once WhatsApp is connected on the server.'}</p>
         <div class="nf-inline"><label class="sr-only" for="nf-phone">WhatsApp number</label>
-          <input class="input" id="nf-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+1 415 555 0123" value="${esc(f.phone)}">
-          <button type="button" class="btn secondary" data-action="nf-phone-send"${busy === 'send' ? ' disabled' : ''}>${f.codeSent ? 'Resend code' : 'Send code'}</button></div>
+          <input class="input" id="nf-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91 98765 43210" value="${esc(phoneVal)}">
+          <button type="button" class="btn secondary" data-action="nf-phone-save"${busy === 'save' ? ' disabled' : ''}>${saved ? 'Saved' : 'Save number'}</button>
+          <button type="button" class="btn ${wa ? 'primary' : 'secondary'}" data-action="nf-phone-send"${busy === 'send' || !wa ? ' disabled' : ''}>${f.codeSent ? 'Resend code' : 'Send code'}</button></div>
         ${f.codeSent ? `<div class="nf-inline"><label class="sr-only" for="nf-code">6-digit code</label>
           <input class="input" id="nf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" value="${esc(f.code)}">
           <button type="button" class="btn primary" data-action="nf-phone-verify"${busy === 'verify' ? ' disabled' : ''}>Verify</button></div>` : ''}`;
@@ -1952,14 +1953,22 @@
         else { await DDNotify.enablePush(); toast('Browser notifications turned on'); }
       }, 'push'); break;
       case 'nf-push-test': nfAct(async () => { const r = await DDNotify.testPush(); toast(r.ok ? 'Test notification sent' : 'Couldn’t reach this browser. Try turning notifications off and on.', r.ok ? undefined : 'error'); }, 'test'); break;
+      case 'nf-phone-save': nfAct(async () => {
+        const raw = (state.nf.phoneEdited ? state.nf.phone : DDNotify.view().phoneDraft) || '';
+        const phone = raw.replace(/[\s()-]/g, '');
+        if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error('Enter the number with its country code, like +14155550123.');
+        await DDNotify.save({ phoneDraft: phone });
+        state.nf.phoneEdited = false;
+        toast('Number saved');
+      }, 'save'); break;
       case 'nf-phone-send': nfAct(async () => {
-        await DDNotify.phoneStart(state.nf.phone);
+        await DDNotify.phoneStart(state.nf.phoneEdited ? state.nf.phone : DDNotify.view().phoneDraft);
         state.nf.codeSent = true; state.nf.code = '';
         toast('Code sent on WhatsApp');
       }, 'send'); break;
       case 'nf-phone-verify': nfAct(async () => {
         await DDNotify.phoneVerify(state.nf.code);
-        state.nf = Object.assign(state.nf, { phone: '', code: '', codeSent: false });
+        state.nf = Object.assign(state.nf, { phone: '', phoneEdited: false, code: '', codeSent: false });
         toast('Number verified');
       }, 'verify'); break;
       case 'nf-phone-remove': nfAct(async () => { await DDNotify.phoneRemove(); state.nf.consent = false; toast('WhatsApp number removed'); }); break;
@@ -2407,7 +2416,7 @@
     els.search.addEventListener('input', onSearchInput);
     // The search box on the dashboard filters the deadline list in place, without losing focus.
     document.addEventListener('input', (e) => {
-      if (e.target.id === 'nf-phone') { state.nf.phone = e.target.value; return; }
+      if (e.target.id === 'nf-phone') { state.nf.phone = e.target.value; state.nf.phoneEdited = true; return; }
       if (e.target.id === 'nf-code') { state.nf.code = e.target.value.replace(/\D/g, '').slice(0, 6); return; }
       if (e.target.matches && e.target.matches('#page-search')) {
         state.search = e.target.value;

@@ -43,6 +43,8 @@ test('settings: own only, validated', async () => {
   await assertFails(setDoc(doc(as('alice'), 'notifSettings/alice'), { push: 'yes' }));
   await assertFails(setDoc(doc(as('alice'), 'notifSettings/alice'), { leadMinutes: [1, 2, 3, 4, 5] }));
   await assertFails(setDoc(doc(as('alice'), 'notifSettings/alice'), { phone: '+1999' }));
+  await assertSucceeds(setDoc(doc(as('alice'), 'notifSettings/alice'), { phoneDraft: '+14155550123' }));
+  await assertFails(setDoc(doc(as('alice'), 'notifSettings/alice'), { phoneDraft: 'call me' }));
 });
 test('phones and server-only collections: owner can read own number, nobody can write or read others', async () => {
   await assertSucceeds(getDoc(doc(as('alice'), 'phones/alice')));

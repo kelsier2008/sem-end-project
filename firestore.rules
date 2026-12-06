@@ -129,13 +129,14 @@ service cloud.firestore {
     // (The verified phone number is NOT here: only the server can write it, so nobody can
     // claim a number they haven't proved with a WhatsApp code.)
     function validNotifSettings(d) {
-      return d.keys().hasOnly(['whatsapp', 'whatsappConsentAt', 'whatsappDisabledReason', 'push', 'urgent',
+      return d.keys().hasOnly(['whatsapp', 'whatsappConsentAt', 'whatsappDisabledReason', 'phoneDraft', 'push', 'urgent',
                                'leadMinutes', 'timezone', 'updatedAt'])
         && d.get('whatsapp', false) is bool
         && d.get('push', false) is bool
         && d.get('urgent', true) is bool
         && (d.get('whatsappConsentAt', null) == null || (d.whatsappConsentAt is string && d.whatsappConsentAt.size() <= 40))
         && (d.get('whatsappDisabledReason', null) == null || (d.whatsappDisabledReason is string && d.whatsappDisabledReason.size() <= 200))
+        && (d.get('phoneDraft', null) == null || (d.phoneDraft is string && d.phoneDraft.matches('^\\+[1-9][0-9]{7,14}$')))
         && d.get('leadMinutes', [60]) is list && d.get('leadMinutes', [60]).size() >= 1 && d.get('leadMinutes', [60]).size() <= 4
         && d.get('timezone', 'UTC') is string && d.get('timezone', 'UTC').size() <= 64
         && d.get('updatedAt', '') is string;

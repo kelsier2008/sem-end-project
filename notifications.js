@@ -40,6 +40,7 @@
       leadMinutes: leads,
       timezone: s.timezone || deviceZone(),
       disabledReason: s.whatsappDisabledReason || '',
+      phoneDraft: s.phoneDraft || '',
     };
   };
 
