@@ -23,7 +23,7 @@ Everything below is free (Firebase's Spark plan, no card needed). It takes about
 | Page | Who can open it |
 | --- | --- |
 | `index.html` (the app) | Anyone with an account. Each person sees their own read/starred notices. |
-| `admin.html` (admin sign-in) | Anyone can see the page, but **only accounts listed under `admins` get in.** |
+| Admin Console (`#admin`) | Only shown to administrators; the Firestore rules refuse the people list to everyone else. |
 | `#admin` panel inside the app | Administrators only. Lists everyone who signed up and lets you block or unblock them. |
 
 **Why "only you" is really only you:** the check happens in `firestore.rules`, which runs on
@@ -65,8 +65,8 @@ by hand in the Firebase console without touching the code.
 **The owner is already set up.** `firestore.rules` lists `neev.rambhia20may2008@gmail.com` as the
 administrator, so there is nothing to create by hand:
 
-1. Open `https://kelsier2008.github.io/sem-end-project/admin.html`.
-2. Click **Continue with Google** and choose that Gmail account. You land in the Admin panel.
+1. Sign in on the normal login page with that Gmail account (Continue with Google).
+2. Open the profile menu (top right) and choose **Admin Console** (or use Settings → Open Admin Console).
 
 Why this is safe: the server only accepts the email when **Google has verified it**. If someone
 signs up with email and password using your address, it stays unverified (they can't read your
@@ -79,11 +79,11 @@ email first, then sign in again.
 
 - Change the email in `adminEmails()` inside `firestore.rules` and publish the rules again, or
 - add a document to a collection called `admins` in the Firebase console, named after that person's
-  account ID (shown on `admin.html` when they sign in and aren't an admin yet).
+  account ID (shown in Settings → Account ID).
 
 ## 7. Add the sample notices (optional)
 
-In the Admin panel, click **Add sample notices** to fill the empty board with the 13 fictional notices.
+In the Admin Console, click **Add sample notices** to fill the empty board with the 13 fictional notices.
 
 ## Publishing on Vercel (or Netlify, GitHub Pages)
 

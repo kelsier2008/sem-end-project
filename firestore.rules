@@ -56,12 +56,16 @@ service cloud.firestore {
     function validNotice(d) {
       return d.keys().hasOnly(['title', 'summary', 'body', 'category', 'priority', 'department',
                                'author', 'publishedAt', 'deadline', 'link', 'authorUid',
-                               'createdAt', 'updatedAt'])
+                               'createdAt', 'updatedAt', 'remindMinutes'])
         && d.title is string && d.title.size() >= 3 && d.title.size() <= 120
         && d.summary is string && d.summary.size() <= 200
         && d.body is string && d.body.size() <= 5000
-        && d.category in ['Exams', 'Assignments', 'Events', 'Fees']
-        && d.priority in ['normal', 'high']
+        && d.category in ['Exams', 'Fees', 'Assignments', 'Examinations', 'Projects', 'Practical Work', 'Presentations',
+                          'Workshops', 'Events', 'Club Activities', 'Competitions', 'Fees and Payments', 'Registration',
+                          'Important Reminders', 'Personal Tasks', 'Other']
+        && d.priority in ['low', 'normal', 'high', 'urgent']
+        && (!('remindMinutes' in d) || d.remindMinutes == null
+            || (d.remindMinutes is list && d.remindMinutes.size() <= 4))
         && d.department is string && d.department.size() <= 60
         && d.author is string && d.author.size() <= 60
         && d.publishedAt is string && d.createdAt is string && d.updatedAt is string

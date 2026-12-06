@@ -55,3 +55,28 @@ test('phones and server-only collections: owner can read own number, nobody can 
   await assertFails(getDocs(collection(as('alice'), 'pushSubs/alice/devices')));
   await assertFails(setDoc(doc(as('alice'), 'pushSubs/alice/devices/x'), { subscription: {} }));
 });
+
+// ---- Notices: the longer category list, four priorities and per-notice reminders ----
+const noticeDoc = (uid, extra = {}) => ({
+  title: 'Physics lab report', summary: 'Bring the sheet', body: 'Bring the sheet', category: 'Practical Work', priority: 'urgent',
+  department: '', author: 'Alice', publishedAt: '2026-12-06T10:00:00Z', deadline: '2026-12-20T18:00:00Z', link: null,
+  remindMinutes: [1440, 60], authorUid: uid, createdAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', ...extra,
+});
+test('notices: new categories, priorities and reminder times are accepted; bad ones refused; still private', async () => {
+  await assertSucceeds(setDoc(doc(as('alice'), 'notices/n-new'), noticeDoc('alice')));
+  await assertSucceeds(setDoc(doc(as('alice'), 'notices/n-low'), noticeDoc('alice', { category: 'Personal Tasks', priority: 'low', remindMinutes: null })));
+  await assertSucceeds(setDoc(doc(as('alice'), 'notices/n-none'), noticeDoc('alice', { remindMinutes: [] })));
+  // Notices saved before this version (old category names, no remindMinutes) can still be saved.
+  const old = noticeDoc('alice', { category: 'Exams', priority: 'normal' }); delete old.remindMinutes;
+  await assertSucceeds(setDoc(doc(as('alice'), 'notices/n-old'), old));
+  await assertFails(setDoc(doc(as('alice'), 'notices/bad1'), noticeDoc('alice', { category: 'Gossip' })));
+  await assertFails(setDoc(doc(as('alice'), 'notices/bad2'), noticeDoc('alice', { priority: 'critical' })));
+  await assertFails(setDoc(doc(as('alice'), 'notices/bad3'), noticeDoc('alice', { remindMinutes: [1, 2, 3, 4, 5] })));
+  await assertFails(setDoc(doc(as('alice'), 'notices/bad4'), noticeDoc('alice', { remindMinutes: 'soon' })));
+  // Private: nobody else reads, edits or deletes it, and you can't post as someone else.
+  await assertFails(getDoc(doc(as('bob'), 'notices/n-new')));
+  await assertFails(updateDoc(doc(as('bob'), 'notices/n-new'), { title: 'hijacked' }));
+  await assertFails(deleteDoc(doc(as('bob'), 'notices/n-new')));
+  await assertFails(setDoc(doc(as('bob'), 'notices/n-fake'), noticeDoc('alice')));
+  await assertSucceeds(deleteDoc(doc(as('alice'), 'notices/n-new')));
+});

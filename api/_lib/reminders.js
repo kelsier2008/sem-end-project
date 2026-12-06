@@ -177,6 +177,13 @@ async function deliver({ db, id, data, sender, nowMs, log }) {
 }
 
 // ---------------------------------------------------------------------------------------
+// High and Urgent notices get the extra "urgent" alerts.
+const isUrgent = (n) => n.priority === 'high' || n.priority === 'urgent';
+function ownLeads(n) {
+  if (!Array.isArray(n.remindMinutes)) return null;
+  return n.remindMinutes.filter((m) => Number.isFinite(m) && m >= MIN_LEAD && m <= MAX_LEAD).slice(0, 4);
+}
+
 async function runDispatch({ db, now = new Date(), sender, log = () => {} }) {
   const nowMs = now.getTime();
   const nowIso = now.toISOString();
@@ -197,8 +204,10 @@ async function runDispatch({ db, now = new Date(), sender, log = () => {} }) {
     if (!n.authorUid || !n.deadline) continue;
     const u = await loadUser(db, cache, n.authorUid);
     if (u.blocked || u.done[doc.id]) continue;
-    const leads = u.settings.leadMinutes.slice();
-    if (u.settings.urgent && n.priority === 'high' && !leads.includes(60)) leads.push(60);
+    // A notice can carry its own reminder times (null = use the person's settings, [] = none).
+    const own = ownLeads(n);
+    const leads = own !== null ? own : u.settings.leadMinutes.slice();
+    if (own === null && u.settings.urgent && isUrgent(n) && !leads.includes(60)) leads.push(60);
     const dl = new Date(n.deadline).getTime();
     const passed = leads.filter((l) => dl - l * 60000 <= nowMs);
     if (!passed.length) continue;
@@ -207,7 +216,7 @@ async function runDispatch({ db, now = new Date(), sender, log = () => {} }) {
   }
   for (const doc of recent.docs) {
     const n = doc.data();
-    if (n.priority !== 'high' || !n.authorUid) continue;
+    if (!isUrgent(n) || !n.authorUid || ownLeads(n) !== null && !ownLeads(n).length) continue;
     const u = await loadUser(db, cache, n.authorUid);
     if (u.blocked || !u.settings.urgent || u.done[doc.id]) continue;
     candidates.push({ noticeId: doc.id, n, uid: n.authorUid, kind: 'urgent-new', lead: null, u });

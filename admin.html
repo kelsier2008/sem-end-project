@@ -3,43 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Admin sign-in · DeadlineDeck</title>
+  <title>DeadlineDeck</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#4f46e5">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css">
-  <script>
-    (function () {
-      var t = null;
-      try { t = localStorage.getItem('campusboard:theme'); } catch (e) {}
-      if (t !== 'light' && t !== 'dark') {
-        t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      }
-      document.documentElement.dataset.theme = t;
-    })();
-  </script>
+  <meta http-equiv="refresh" content="0; url=./#admin">
 </head>
 <body>
-  <noscript><p style="padding:24px">DeadlineDeck needs JavaScript to sign you in.</p></noscript>
-  <div id="auth-root" class="auth-root" hidden></div>
-  <script src="firebase-config.js"></script>
-  <script src="account.js"></script>
-  <script>
-    (function () {
-      var root = document.getElementById('auth-root');
-      if (!window.CBAccount || !CBAccount.enabled) {
-        root.hidden = false;
-        root.innerHTML = '<div class="auth-shell is-admin"><main class="auth-main"><div class="auth-card auth-message warn">' +
-          '<h2 class="auth-title">Accounts aren’t switched on yet</h2>' +
-          '<p class="auth-sub">Add your Firebase settings to firebase-config.js to enable sign-in. See SETUP-ACCOUNTS.md.</p>' +
-          '<a class="btn secondary block" href="./">Back to DeadlineDeck</a></div></main></div>';
-        return;
-      }
-      CBAccount.runAdminPage(root);
-    })();
-  </script>
+  <!-- There is no separate admin login. Administrators sign in on the normal page and open the
+       Admin Console from their profile menu; the server decides who is allowed in. -->
+  <p><a href="./#admin">Continue to DeadlineDeck</a></p>
+  <script>location.replace('./' + location.search + '#admin');</script>
 </body>
 </html>
