@@ -918,21 +918,21 @@ span.chip[data-cat] { background: var(--c-soft); border-color: transparent; colo
 
 
 /* ---------- Sign-in screens, account card, admin panel ---------- */
-.auth-root { position: fixed; inset: 0; z-index: 400; overflow-y: auto; background: var(--bg); }
+.auth-root { position: fixed; inset: 0; z-index: 400; overflow-y: auto; background: var(--bg); color: var(--text); }
 .auth-root[hidden] { display: none; }
 .auth-shell { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
 .auth-shell.is-admin { grid-template-columns: minmax(0, 1fr); }
 .auth-brand {
-  position: relative; overflow: hidden; color: var(--text); background: var(--butter); border-right: 1px solid var(--border);
+  position: relative; overflow: hidden; color: #292b27; background: var(--butter); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 64px;
 }
 .auth-brand > * { position: relative; z-index: 1; }
 .auth-logo { display: flex; align-items: center; gap: 12px; font-family: var(--serif); font-size: 24px; font-weight: 400; }
-.auth-logo .logo-mark { background: rgba(41, 43, 39, 0.1); box-shadow: none; color: var(--text); }
+.auth-logo .logo-mark { background: rgba(41, 43, 39, 0.1); box-shadow: none; color: #292b27; }
 .auth-brand h1 { margin: 8px 0 0; font-size: 58px; line-height: 1.02; font-weight: 400; }
-.auth-brand p { font-size: 18px; color: var(--text-2); }
+.auth-brand p { font-size: 18px; color: #55534a; }
 .auth-brand ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.auth-brand li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--text); }
+.auth-brand li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: #292b27; }
 .auth-brand li .icon { margin-top: 2px; color: #6e5114; }
 .auth-main { display: grid; place-items: center; padding: 32px 20px; }
 .auth-card {
@@ -1194,6 +1194,13 @@ body:not(.app-ready) .app { visibility: hidden; }
   --bg: #1c1b17;
   --side-bg: #23221d;
   --surface: #26251f;
+  --muted: #2d2b25;
+  --muted-2: #38352d;
+  --border: #3b3830;
+  --border-soft: #302e27;
+  --text: #f2eedf;
+  --text-2: #d3cebb;
+  --text-3: #a29d8b;
   --card: #2a2822;
   --card-line: #3b372e;
   --hot: #3c3516;
