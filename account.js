@@ -71,9 +71,12 @@
   A.reset = (email) => auth.sendPasswordResetEmail(email);
   A.signOut = () => auth.signOut();
 
-  A.signUp = async function (name, email, password) {
+  A.signUp = async function (name, email, password, phone) {
     pendingName = name;
     const cred = await auth.createUserWithEmailAndPassword(email, password);
+    // The optional WhatsApp number from the sign-up form is kept as an unconfirmed draft in this
+    // person's own settings. Nothing is ever sent to it until they confirm it with a code.
+    if (phone) { try { await db.doc('notifSettings/' + cred.user.uid).set({ phoneDraft: phone, updatedAt: new Date().toISOString() }, { merge: true }); } catch (e) { /* they can add it in Settings */ } }
     try { await cred.user.updateProfile({ displayName: name }); } catch (e) { /* the profile document has the name */ }
     try { await cred.user.sendEmailVerification(); } catch (e) { /* not essential */ }
     return cred.user;
@@ -298,6 +301,11 @@
           <div class="label-row"><label for="a-email">Email</label></div>
           <input class="input" id="a-email" name="email" type="email" autocomplete="${up ? 'email' : 'username'}" inputmode="email" required>
         </div>
+        ${up && !demo ? `<div class="field">
+          <div class="label-row"><label for="a-phone">WhatsApp number <span class="optional">(optional)</span></label></div>
+          <input class="input" id="a-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+91 98765 43210" maxlength="24">
+          <p class="field-hint">For deadline reminders on WhatsApp. Include your country code. We’ll ask you to confirm it with a code before sending anything.</p>
+        </div>` : ''}
         ${passwordField('a-password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters.' : '')}
         ${up || demo ? '' : '<div class="auth-row"><span class="spacer"></span><button type="button" class="link-btn" data-auth="view" data-view="reset">Forgot password?</button></div>'}
         <button class="btn primary block" type="submit" data-busy-label="${up ? 'Creating account…' : 'Signing in…'}">${up ? 'Create account' : 'Sign in'}</button>`;
@@ -350,6 +358,13 @@
       }
     }
 
+    // '' when left empty, the cleaned +country-code number when valid, null when it can't be right.
+    function phoneValue(f) {
+      const raw = f.elements.phone ? f.elements.phone.value.replace(/[\s()-]/g, '') : '';
+      if (!raw) return '';
+      return /^\+[1-9]\d{7,14}$/.test(raw) ? raw : null;
+    }
+
     async function submit(e) {
       e.preventDefault();
       if (busy) return;
@@ -362,6 +377,7 @@
       if (view === 'up') {
         if (val('name').length < 2) { alertBox('Enter your full name.'); f.elements.name.focus(); return; }
         if (password.length < 8) { alertBox('Your password needs at least 8 characters.'); f.elements['a-password'].focus(); return; }
+        if (!demo && phoneValue(f) === null) { alertBox('Enter your WhatsApp number with its country code, like +14155550123, or leave it empty.'); f.elements.phone.focus(); return; }
       } else if (view === 'in' && !password) { alertBox('Enter your password.'); f.elements['a-password'].focus(); return; }
 
       if (demo) {
@@ -386,7 +402,7 @@
           alertBox(`If an account exists for ${email}, a reset link is on its way. Check your inbox.`, 'ok');
           return;
         }
-        if (view === 'up') await A.signUp(val('name'), email, password);
+        if (view === 'up') await A.signUp(val('name'), email, password, phoneValue(f));
         else await A.signIn(email, password);
         // The page reacts to the signed-in user; nothing more to do here.
       } catch (err) {
