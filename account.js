@@ -129,7 +129,8 @@
   // Shared data
   // ===================================================================
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-  A.subscribeNotices = (cb, err) => db.collection('notices').onSnapshot((s) => cb(docs(s)), err);
+  // Only ever asks for this person's own notices. The security rules refuse any other query.
+  A.subscribeNotices = (uid, cb, err) => db.collection('notices').where('authorUid', '==', uid).onSnapshot((s) => cb(docs(s)), err);
   A.subscribeState = (uid, cb, err) => db.doc('userState/' + uid).onSnapshot((s) => cb(s.exists ? s.data() : {}), err);
   // Ignores changes this browser has only made locally and the server hasn't confirmed yet.
   A.subscribeProfile = (uid, cb, err) => db.doc('users/' + uid).onSnapshot((s) => {

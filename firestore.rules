@@ -9,8 +9,8 @@ rules_version = '2';
 //                     administrator through the verified email listed in adminEmails().)
 //   users/{uid}       One profile per person. Only the admin can read everyone's.
 //   userState/{uid}   A person's own read / starred marks. Private to them.
-//   notices/{id}      The shared notice board. Any signed-in, unblocked person can read
-//                     and post; only the author (or the admin) can change or delete.
+//   notices/{id}      Private notices. Only the person who created a notice can read,
+//                     change or delete it.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -98,23 +98,26 @@ service cloud.firestore {
     match /userState/{uid} {
       allow read: if isOwner(uid) && notBlocked();
       allow write: if isOwner(uid) && notBlocked()
-        && request.resource.data.keys().hasOnly(['read', 'starred']);
+        && request.resource.data.keys().hasOnly(['read', 'starred', 'done']);
     }
 
-    // ---- The shared notice board ----
+    // ---- Private notices: each person can only ever touch their own ----
+    // The owner is stored in authorUid and is checked here, on Google's servers. A list query
+    // must filter on authorUid == your own ID, otherwise it is refused. Not even an
+    // administrator can read or change someone else's notices.
     match /notices/{noticeId} {
-      allow read: if notBlocked();
+      allow read: if notBlocked() && resource.data.authorUid == request.auth.uid;
 
       allow create: if notBlocked()
         && validNotice(request.resource.data)
         && request.resource.data.authorUid == request.auth.uid;
 
       allow update: if notBlocked()
-        && (resource.data.authorUid == request.auth.uid || isAdmin())
+        && resource.data.authorUid == request.auth.uid
         && validNotice(request.resource.data)
         && request.resource.data.authorUid == resource.data.authorUid;
 
-      allow delete: if notBlocked() && (resource.data.authorUid == request.auth.uid || isAdmin());
+      allow delete: if notBlocked() && resource.data.authorUid == request.auth.uid;
     }
   }
 }

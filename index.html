@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DeadlineDeck</title>
   <meta name="description" content="Stay updated. Never miss a deadline. Your campus announcements, all in one place.">
-  <meta name="theme-color" content="#4f46e5">
+  <meta name="theme-color" content="#f0ebdd">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script>
     // Set the theme before the page paints so it never flashes the wrong colours.
@@ -33,9 +33,6 @@
         <span class="logo-mark"><span data-icon="pin"></span></span>
         <span class="logo-text">DeadlineDeck</span>
       </a>
-      <button class="btn primary block" data-action="add" aria-label="Add notice">
-        <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Add notice</span>
-      </button>
       <nav class="nav" id="sidebar-nav" aria-label="Main"></nav>
       <div class="storage-note">
         <strong>Prototype</strong>
@@ -56,13 +53,14 @@
         <span class="spacer"></span>
         <button class="icon-btn bell" data-action="open-notifications" aria-label="Notifications"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button>
         <button class="icon-btn" data-action="theme-toggle" aria-label="Switch theme"></button>
-        <button class="btn primary add-btn" data-action="add" aria-label="Add notice">
+        <button class="btn dark add-btn" data-action="add" aria-label="Add notice">
           <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Add notice</span>
         </button>
       </header>
 
       <main id="view" class="content" tabindex="-1"></main>
     </div>
+    <nav class="tabbar" id="tabbar" aria-label="Quick navigation"></nav>
   </div>
 
   <div id="auth-root" class="auth-root" hidden></div>
