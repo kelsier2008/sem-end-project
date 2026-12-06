@@ -1164,5 +1164,4 @@ body:not(.app-ready) .app { visibility: hidden; }
   body.has-modal .tabbar { display: none; }
 }
 
-.app[data-route='dashboard'] .topbar .add-btn { display: none; }
 .cal-dots i { width: 7px; height: 7px; }
