@@ -24,10 +24,10 @@
   const LEGACY_CATEGORY = { Exams: 'Examinations', Fees: 'Fees and Payments' };
   // Subtle category colours: muted tones that sit next to the cream, gold and sage palette.
   const CAT_COLOR = {
-    'Assignments': '#C9A227', 'Examinations': '#B0624F', 'Projects': '#6F8F72', 'Practical Work': '#7A9A8C',
-    'Presentations': '#9C7BA6', 'Workshops': '#C98B4C', 'Events': '#5F87A8', 'Club Activities': '#A67C52',
-    'Competitions': '#B5667A', 'Fees and Payments': '#8C8A3E', 'Registration': '#6B7FA8', 'Important Reminders': '#C0753A',
-    'Personal Tasks': '#8A9A5B', 'Other': '#8B867A',
+    'Assignments': '#83A9A2', 'Examinations': '#83A9A2', 'Projects': '#83A9A2', 'Practical Work': '#83A9A2',
+    'Presentations': '#83A9A2', 'Workshops': '#83A9A2', 'Events': '#83A9A2', 'Club Activities': '#83A9A2',
+    'Competitions': '#83A9A2', 'Fees and Payments': '#83A9A2', 'Registration': '#83A9A2', 'Important Reminders': '#83A9A2',
+    'Personal Tasks': '#83A9A2', 'Other': '#83A9A2',
   };
   // Categories about something that happens on a date (they read "Starts in…", not "Due in…").
   const EVENT_LIKE = ['Events', 'Workshops', 'Club Activities', 'Competitions'];
