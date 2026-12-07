@@ -1858,3 +1858,92 @@ a { text-decoration-color: color-mix(in srgb, var(--teal) 60%, transparent); }
 .nt-card.is-done .nt-cat { background: color-mix(in srgb, var(--sage) 35%, transparent); color: var(--sage-ink); }
 .nt-card.is-done .nt-cat i { background: var(--sage); }
 .toast .icon { color: var(--sage); }
+
+/* ====================================================================
+   Colourful layer: flat colour only (no gradients). Teal, gold, sage plus
+   muted category hues, used on the sidebar, summary, cards, badges and forms.
+   ==================================================================== */
+:root {
+  --terra: #C7705A; --terra-soft: #F3DDD5; --terra-ink: #8A3F2D;
+  --sky: #5F8FA8; --sky-soft: #DCE9EF; --sky-ink: #35607A;
+  --side-bg: #D9E6E0; --bg: #F4F1E4;
+}
+[data-theme='dark'] {
+  --side-bg: #243330; --bg: #1F2623;
+  --terra-soft: rgba(199, 112, 90, 0.22); --terra-ink: #EDB3A4; --sky-soft: rgba(95, 143, 168, 0.22); --sky-ink: #A9CBDC;
+}
+/* Sidebar: teal-tinted, each menu item with its own colour */
+.sidebar { border-right-color: color-mix(in srgb, var(--teal) 45%, transparent); }
+.nav .nav-item:nth-child(1) .icon { color: var(--teal-ink); }
+.nav .nav-item:nth-child(2) .icon { color: var(--terra); }
+.nav .nav-item:nth-child(3) .icon { color: #6F8F5E; }
+.nav .nav-item.is-active .icon { color: #303A35; }
+.nav-item:not(.is-active):hover { background: rgba(255, 255, 255, .5); }
+[data-theme='dark'] .nav-item:not(.is-active):hover { background: rgba(255, 255, 255, .07); }
+.nav-sep { background: color-mix(in srgb, var(--teal) 45%, transparent); }
+
+/* Page header: gold marker under the title */
+.nt-head h1, .page-header h1 { position: relative; padding-bottom: 8px; }
+.nt-head h1::after, .page-header h1::after { content: ''; position: absolute; left: 0; bottom: 0; width: 44px; height: 4px; border-radius: 4px; background: var(--gold); box-shadow: 18px 0 0 -0px var(--teal); width: 26px; }
+.nt-head h1::before, .page-header h1::before { content: none; }
+.nt-head h1::after, .page-header h1::after { box-shadow: 30px 0 0 0 var(--teal), 60px 0 0 0 var(--sage); }
+
+/* Summary: three coloured tiles */
+.nt-stat { border-width: 1px; }
+.nt-stat:nth-child(1) { background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 55%, transparent); }
+.nt-stat:nth-child(1) strong { color: var(--teal-ink); }
+.nt-stat:nth-child(2) { background: var(--gold-soft); border-color: var(--hot-line); }
+.nt-stat:nth-child(2) strong { color: var(--gold-ink); }
+.nt-stat:nth-child(3), .nt-stat.is-sage { background: color-mix(in srgb, var(--sage) 38%, var(--surface)); border-color: color-mix(in srgb, var(--sage) 70%, transparent); }
+.nt-stat:nth-child(3) strong, .nt-stat.is-sage strong { color: var(--sage-ink); }
+
+/* Toolbar */
+.nt-toolbar .nt-select, .nt-toolbar .nt-search, .nt-toolbar input[type=search] { border-color: color-mix(in srgb, var(--teal) 40%, var(--border)); }
+.nt-select .icon.trail { color: var(--teal-ink); }
+
+/* Notice cards: tinted by their category colour */
+.nt-card { background: color-mix(in srgb, var(--cat, var(--teal)) 11%, var(--surface)); border-color: color-mix(in srgb, var(--cat, var(--teal)) 38%, var(--card-line)); }
+.nt-card::before { background: var(--cat, var(--teal)); width: 6px; }
+.nt-card:hover { border-color: var(--cat, var(--teal)); }
+.nt-card.is-hot { background: color-mix(in srgb, var(--gold) 26%, var(--surface)); border-color: var(--hot-line); }
+.nt-card.is-hot::before { background: var(--cat, var(--gold)); }
+.nt-card.is-done { background: color-mix(in srgb, var(--sage) 32%, var(--surface)); border-color: color-mix(in srgb, var(--sage) 70%, transparent); }
+.nt-card.is-done::before { background: var(--sage); }
+.nt-cat { background: color-mix(in srgb, var(--cat, var(--teal)) 24%, var(--surface)); color: color-mix(in srgb, var(--cat, var(--teal)) 45%, var(--text)); }
+.nt-cat i { background: var(--cat, var(--teal)); }
+.nt-card.is-done .nt-cat { background: color-mix(in srgb, var(--sage) 40%, transparent); color: var(--sage-ink); }
+.nt-check { border-color: var(--cat, var(--text-3)); }
+.nt-card.is-done .nt-check { border-color: var(--sage); }
+.date-tile .m, .row .chip::before, .cal-dots i { --cat: initial; }
+.date-tile .m { color: var(--cat, var(--terra)); }
+
+/* Priority: each its own colour */
+.pr-badge.p-low { background: color-mix(in srgb, var(--sage) 45%, transparent); color: var(--sage-ink); }
+.pr-badge.p-normal { background: var(--sky-soft); color: var(--sky-ink); border-color: transparent; }
+.pr-badge.p-high { background: var(--gold); color: #303A35; }
+.pr-badge.p-urgent { background: var(--terra); color: #FFF7F2; }
+[data-theme='dark'] .pr-badge.p-urgent { background: var(--terra); color: #FFF7F2; }
+[data-theme='dark'] .pr-badge.p-high { color: #303A35; }
+[data-theme='dark'] .pr-badge.p-low { color: #DDE7D0; }
+
+/* Status labels */
+.nt-status.s-soon { background: var(--gold); color: #303A35; }
+.nt-status.s-up { background: var(--sky-soft); color: var(--sky-ink); }
+.nt-status.s-late { background: var(--terra-soft); color: var(--terra-ink); }
+
+/* Empty state, modal, forms */
+.empty { background: color-mix(in srgb, var(--teal) 8%, transparent); border-color: color-mix(in srgb, var(--teal) 55%, transparent); }
+.empty .tile { background: var(--teal); color: #F2F0E5; }
+.modal-header { background: var(--teal-soft); border-bottom: 1px solid color-mix(in srgb, var(--teal) 40%, transparent); }
+.segmented > label:has(input:checked) { background: var(--gold); color: #303A35; }
+.segmented > label:has(input[value='urgent']:checked) { background: var(--terra); color: #FFF7F2; }
+.segmented > label:has(input[value='low']:checked) { background: var(--sage); color: #303A35; }
+.segmented > label:has(input[value='normal']:checked) { background: var(--sky-soft); color: var(--sky-ink); }
+
+/* Top bar controls and calendar */
+.theme-switch { border-color: color-mix(in srgb, var(--teal) 50%, var(--border)); }
+.bell-badge { background: var(--terra); color: #fff; }
+.cal-day.today, .cal-day.is-today { box-shadow: inset 0 0 0 2px var(--teal); }
+.user-menu { border-color: color-mix(in srgb, var(--teal) 45%, var(--border)); }
+.um-head { background: var(--teal-soft); }
+.panel, .settings-panel { border-color: color-mix(in srgb, var(--teal) 30%, var(--border)); }
