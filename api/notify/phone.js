@@ -6,6 +6,19 @@ const { getAdmin, authenticate, json, handler } = require('../_lib/firebase');
 const { sendCode, waConfigured } = require('../_lib/senders');
 
 const E164 = /^\+[1-9]\d{7,14}$/;
+function toE164(raw) {
+  // People type just their mobile number. We add the default country (+91) behind the scenes
+  // because WhatsApp needs it; a number that already starts with + or a country code is kept.
+  let s = String(raw || '').replace(/[\s().-]/g, '');
+  if (!s) return '';
+  if (s[0] === '+') return /^\+[1-9]\d{7,14}$/.test(s) ? s : null;
+  if (!/^\d+$/.test(s)) return null;
+  s = s.replace(/^0+/, '');
+  if (s.length === 10) return '+91' + s;
+  if (s.length >= 11 && s.length <= 15 && s[0] !== '0') return '+' + s;
+  return null;
+}
+
 const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_TRIES = 5;
 const MAX_SENDS_PER_HOUR = 3;
@@ -22,8 +35,8 @@ module.exports = handler(['POST'], async (req, res) => {
 
   if (body.action === 'start') {
     if (!waConfigured() || !process.env.WHATSAPP_TEMPLATE_OTP) throw bad('WhatsApp reminders are not set up on the server yet.', 503);
-    const phone = String(body.phone || '').replace(/[\s()-]/g, '');
-    if (!E164.test(phone)) throw bad('Enter the number with its country code, like +14155550123.');
+    const phone = toE164(body.phone);
+    if (!phone || !E164.test(phone)) throw bad('Enter your 10-digit mobile number.');
     const snap = await chal.get();
     const now = Date.now();
     const sends = ((snap.exists && snap.data().sends) || []).filter((t) => now - t < 3600 * 1000);

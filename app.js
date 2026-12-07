@@ -846,7 +846,22 @@
   // ---- Settings: Notifications ----
   const nfSwitch = (action, on, label, disabled) =>
     `<button type="button" class="nf-switch" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(label)}" data-action="${action}"${disabled ? ' disabled' : ''}><span class="nf-thumb"></span></button>`;
-  const maskPhone = (p) => (p ? `${p.slice(0, 3)}••• ••${p.slice(-3)}` : '');
+  const maskPhone = (p) => (p ? `••••• ••${p.slice(-3)}` : '');
+  // Show the number without the +91 the app adds for you.
+  const shownPhone = (p) => (/^\+91\d{10}$/.test(p || '') ? p.slice(3) : (p || ''));
+  function toE164(raw) {
+    // People type just their mobile number. We add the default country (+91) behind the scenes
+    // because WhatsApp needs it; a number that already starts with + or a country code is kept.
+    let s = String(raw || '').replace(/[\s().-]/g, '');
+    if (!s) return '';
+    if (s[0] === '+') return /^\+[1-9]\d{7,14}$/.test(s) ? s : null;
+    if (!/^\d+$/.test(s)) return null;
+    s = s.replace(/^0+/, '');
+    if (s.length === 10) return '+91' + s;
+    if (s.length >= 11 && s.length <= 15 && s[0] !== '0') return '+' + s;
+    return null;
+  }
+
   function notifSettingsHTML() {
     const N = DDNotify;
     const f = state.nf;
@@ -878,12 +893,12 @@
     const wa = srv && srv.whatsapp;
     let waBody;
     if (!N.phone) {
-      const phoneVal = f.phoneEdited ? f.phone : (v.phoneDraft || '');
-      const saved = !!v.phoneDraft && v.phoneDraft === phoneVal;
+      const phoneVal = f.phoneEdited ? f.phone : shownPhone(v.phoneDraft || '');
+      const saved = !!v.phoneDraft && v.phoneDraft === toE164(phoneVal);
       waBody = `
-        <p class="nf-note">Enter the WhatsApp number that should get your reminders, with its country code (like +91 98765 43210). ${wa ? 'Then we’ll send a 6-digit code to it on WhatsApp to confirm it’s yours.' : 'You can save it now; confirming it with a code works once WhatsApp is connected on the server.'}</p>
+        <p class="nf-note">Enter the WhatsApp number that should get your reminders, (like 98765 43210). ${wa ? 'Then we’ll send a 6-digit code to it on WhatsApp to confirm it’s yours.' : 'You can save it now; confirming it with a code works once WhatsApp is connected on the server.'}</p>
         <div class="nf-inline"><label class="sr-only" for="nf-phone">WhatsApp number</label>
-          <input class="input" id="nf-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91 98765 43210" value="${esc(phoneVal)}">
+          <input class="input" id="nf-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" value="${esc(phoneVal)}">
           <button type="button" class="btn secondary" data-action="nf-phone-save"${busy === 'save' ? ' disabled' : ''}>${saved ? 'Saved' : 'Save number'}</button>
           <button type="button" class="btn ${wa ? 'primary' : 'secondary'}" data-action="nf-phone-send"${busy === 'send' || !wa ? ' disabled' : ''}>${f.codeSent ? 'Resend code' : 'Send code'}</button></div>
         ${f.codeSent ? `<div class="nf-inline"><label class="sr-only" for="nf-code">6-digit code</label>
@@ -1751,15 +1766,15 @@
       }, 'push'); break;
       case 'nf-push-test': nfAct(async () => { const r = await DDNotify.testPush(); toast(r.ok ? 'Test notification sent' : 'Couldn’t reach this browser. Try turning notifications off and on.', r.ok ? undefined : 'error'); }, 'test'); break;
       case 'nf-phone-save': nfAct(async () => {
-        const raw = (state.nf.phoneEdited ? state.nf.phone : DDNotify.view().phoneDraft) || '';
-        const phone = raw.replace(/[\s()-]/g, '');
-        if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error('Enter the number with its country code, like +14155550123.');
+        const raw = (state.nf.phoneEdited ? state.nf.phone : shownPhone(DDNotify.view().phoneDraft)) || '';
+        const phone = toE164(raw);
+        if (!phone) throw new Error('Enter your 10-digit mobile number.');
         await DDNotify.save({ phoneDraft: phone });
         state.nf.phoneEdited = false;
         toast('Number saved');
       }, 'save'); break;
       case 'nf-phone-send': nfAct(async () => {
-        await DDNotify.phoneStart(state.nf.phoneEdited ? state.nf.phone : DDNotify.view().phoneDraft);
+        await DDNotify.phoneStart(toE164(state.nf.phoneEdited ? state.nf.phone : shownPhone(DDNotify.view().phoneDraft)) || '');
         state.nf.codeSent = true; state.nf.code = '';
         toast('Code sent on WhatsApp');
       }, 'send'); break;
