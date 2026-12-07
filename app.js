@@ -24,10 +24,10 @@
   const LEGACY_CATEGORY = { Exams: 'Examinations', Fees: 'Fees and Payments' };
   // Subtle category colours: muted tones that sit next to the cream, gold and sage palette.
   const CAT_COLOR = {
-    'Assignments': '#83A9A2', 'Examinations': '#83A9A2', 'Projects': '#83A9A2', 'Practical Work': '#83A9A2',
-    'Presentations': '#83A9A2', 'Workshops': '#83A9A2', 'Events': '#83A9A2', 'Club Activities': '#83A9A2',
-    'Competitions': '#83A9A2', 'Fees and Payments': '#83A9A2', 'Registration': '#83A9A2', 'Important Reminders': '#83A9A2',
-    'Personal Tasks': '#83A9A2', 'Other': '#83A9A2',
+    'Assignments': '#D4A92E', 'Examinations': '#C7705A', 'Projects': '#6F9A74', 'Practical Work': '#83A9A2',
+    'Presentations': '#9C86B0', 'Workshops': '#D08C4F', 'Events': '#5F8FA8', 'Club Activities': '#A8845C',
+    'Competitions': '#C0708A', 'Fees and Payments': '#9A9A3E', 'Registration': '#6B84AE', 'Important Reminders': '#D07A45',
+    'Personal Tasks': '#8FA66A', 'Other': '#8B9690',
   };
   // Categories about something that happens on a date (they read "Starts in…", not "Due in…").
   const EVENT_LIKE = ['Events', 'Workshops', 'Club Activities', 'Competitions'];
