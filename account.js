@@ -301,8 +301,8 @@
         </div>
         ${up && !demo ? `<div class="field">
           <div class="label-row"><label for="a-phone">WhatsApp number <span class="optional">(optional)</span></label></div>
-          <input class="input" id="a-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+91 98765 43210" maxlength="24">
-          <p class="field-hint">For deadline reminders on WhatsApp. Include your country code. We’ll ask you to confirm it with a code before sending anything.</p>
+          <input class="input" id="a-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="98765 43210" maxlength="24">
+          <p class="field-hint">For deadline reminders on WhatsApp. Just type your mobile number. We’ll ask you to confirm it with a code before sending anything.</p>
         </div>` : ''}
         ${passwordField('a-password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters.' : '')}
         ${up || demo ? '' : '<div class="auth-row"><span class="spacer"></span><button type="button" class="link-btn" data-auth="view" data-view="reset">Forgot password?</button></div>'}
@@ -353,11 +353,21 @@
       }
     }
 
-    // '' when left empty, the cleaned +country-code number when valid, null when it can't be right.
+    function toE164(raw) {
+      // People type just their mobile number. We add the default country (+91) behind the scenes
+      // because WhatsApp needs it; a number that already starts with + or a country code is kept.
+      let s = String(raw || '').replace(/[\s().-]/g, '');
+      if (!s) return '';
+      if (s[0] === '+') return /^\+[1-9]\d{7,14}$/.test(s) ? s : null;
+      if (!/^\d+$/.test(s)) return null;
+      s = s.replace(/^0+/, '');
+      if (s.length === 10) return '+91' + s;
+      if (s.length >= 11 && s.length <= 15 && s[0] !== '0') return '+' + s;
+      return null;
+    }
+    // '' when left empty, the cleaned number (country code added for you) when valid, null when it can't be right.
     function phoneValue(f) {
-      const raw = f.elements.phone ? f.elements.phone.value.replace(/[\s()-]/g, '') : '';
-      if (!raw) return '';
-      return /^\+[1-9]\d{7,14}$/.test(raw) ? raw : null;
+      return toE164(f.elements.phone ? f.elements.phone.value : '');
     }
 
     async function submit(e) {
@@ -372,7 +382,7 @@
       if (view === 'up') {
         if (val('name').length < 2) { alertBox('Enter your full name.'); f.elements.name.focus(); return; }
         if (password.length < 8) { alertBox('Your password needs at least 8 characters.'); f.elements['a-password'].focus(); return; }
-        if (!demo && phoneValue(f) === null) { alertBox('Enter your WhatsApp number with its country code, like +14155550123, or leave it empty.'); f.elements.phone.focus(); return; }
+        if (!demo && phoneValue(f) === null) { alertBox('Enter your 10-digit mobile number, or leave it empty.'); f.elements.phone.focus(); return; }
       } else if (view === 'in' && !password) { alertBox('Enter your password.'); f.elements['a-password'].focus(); return; }
 
       if (demo) {
