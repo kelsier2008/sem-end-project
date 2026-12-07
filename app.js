@@ -24,10 +24,10 @@
   const LEGACY_CATEGORY = { Exams: 'Examinations', Fees: 'Fees and Payments' };
   // Subtle category colours: muted tones that sit next to the cream, gold and sage palette.
   const CAT_COLOR = {
-    'Assignments': '#D4A92E', 'Examinations': '#C7705A', 'Projects': '#6F9A74', 'Practical Work': '#83A9A2',
-    'Presentations': '#9C86B0', 'Workshops': '#D08C4F', 'Events': '#5F8FA8', 'Club Activities': '#A8845C',
-    'Competitions': '#C0708A', 'Fees and Payments': '#9A9A3E', 'Registration': '#6B84AE', 'Important Reminders': '#D07A45',
-    'Personal Tasks': '#8FA66A', 'Other': '#8B9690',
+    'Assignments': '#3B82F6', 'Examinations': '#E05A47', 'Projects': '#10B981', 'Practical Work': '#0D9488',
+    'Presentations': '#8B5CF6', 'Workshops': '#F59E0B', 'Events': '#0EA5E9', 'Club Activities': '#B45309',
+    'Competitions': '#DB2777', 'Fees and Payments': '#CA8A04', 'Registration': '#4F46E5', 'Important Reminders': '#EA580C',
+    'Personal Tasks': '#65A30D', 'Other': '#78716C',
   };
   // Categories about something that happens on a date (they read "Starts in…", not "Due in…").
   const EVENT_LIKE = ['Events', 'Workshops', 'Club Activities', 'Competitions'];
@@ -631,6 +631,8 @@
     return `<div class="section-header"><h2 id="${id}">${esc(title)}</h2>${href ? `<a class="section-link" href="${href}">${esc(linkText)} ${icon('arrowRight', 'xs')}</a>` : ''}</div>`;
   }
 
+  const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+  const kbd = (k) => `<kbd class="kbd" aria-hidden="true">${k}</kbd>`;
   function emptyState(iconName, title, text, action = '', big = false) {
     return `<div class="empty${big ? ' big' : ''}"><span class="tile">${icon(iconName)}</span><h3>${esc(title)}</h3><p>${esc(text)}</p>${action}</div>`;
   }
@@ -764,7 +766,13 @@
 
     let results;
     if (list.length) results = `<div class="nt-list">${list.map(noticeItem).join('')}</div>`;
-    else if (!base.length) results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, isNotices ? `<button class="btn primary" data-action="add">${icon('plus', 'sm')}Create Notice</button>` : '', true);
+    else if (!base.length) results = emptyState(cfg.emptyIcon, cfg.emptyTitle, cfg.emptyText, isNotices ? `<button class="btn secondary" data-action="add">${icon('plus', 'sm')}Create your first notice</button>
+      <div class="nt-sample" aria-hidden="true"><span class="nt-sample-tag">Example</span>
+        <div class="nt-card" style="--cat:#3B82F6"><span class="nt-check"></span><div class="nt-main">
+          <div class="nt-top"><span class="nt-cat"><i></i>Assignments</span><span class="pr-badge p-high">High</span></div>
+          <h3 class="nt-title"><button type="button" tabindex="-1">Maths problem set</button></h3>
+          <p class="nt-desc">Chapters 4 and 5, handed in before the lecture.</p>
+          <div class="nt-meta"><span>Due in 2 days</span><span class="nt-status s-soon">Due soon</span></div></div></div></div>` : '', true);
     else results = emptyState('search', 'No notices match', 'Try a different search, or clear the filters to see everything.', '<button class="btn secondary" data-action="clear-filters">Clear filters</button>', true);
 
     return `
@@ -773,7 +781,7 @@
           <h1>${esc(cfg.title)}</h1>
           <p>${isNotices ? esc(longDate(now)) : esc(cfg.sub)}</p>
         </div>
-        ${isNotices ? `<button class="btn primary nt-create" data-action="add">${icon('plus', 'sm')}Create Notice</button>` : ''}
+        ${isNotices ? `<button class="btn primary nt-create" data-action="add">${icon('plus', 'sm')}Create Notice${kbd('N')}</button>` : ''}
       </header>
       ${isNotices ? `
       <section class="nt-stats" aria-label="Summary">
@@ -783,7 +791,7 @@
       </section>` : ''}
       <div class="nt-toolbar">
         <label class="field-search page-search">${icon('search', 'sm')}<span class="sr-only">Search notices</span>
-          <input id="page-search" type="search" placeholder="Search notices" value="${esc(state.search)}" autocomplete="off" spellcheck="false">
+          <input id="page-search" type="search" placeholder="Search notices" value="${esc(state.search)}" autocomplete="off" spellcheck="false">${kbd(MOD_KEY + 'K')}
         </label>
         ${sel('cat-select', f.category, catOptions(f.category, 'All categories'), 'Filter by category')}
         ${sel('priority-select', f.priority, o('all', 'All priorities', f.priority) + PRIORITIES.slice().reverse().map(([v, l]) => o(v, l, f.priority)).join(''), 'Filter by priority')}
@@ -1784,6 +1792,12 @@
     if (e.key === 'Escape') {
       if (state.bellOpen && !modals.length) { e.preventDefault(); closeBell(); const b = document.querySelector('.topbar .bell'); if (b) b.focus(); return; }
       if (modals.length) { e.preventDefault(); requestCloseTop(); }
+      return;
+    }
+    if (!modals.length && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const box = document.getElementById('page-search') || els.search;
+      if (box) { box.focus(); box.select(); }
       return;
     }
     if (modals.length) {
