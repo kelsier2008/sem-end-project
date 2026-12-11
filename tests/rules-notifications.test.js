@@ -80,3 +80,11 @@ test('notices: new categories, priorities and reminder times are accepted; bad o
   await assertFails(setDoc(doc(as('bob'), 'notices/n-fake'), noticeDoc('alice')));
   await assertSucceeds(deleteDoc(doc(as('alice'), 'notices/n-new')));
 });
+
+test('googleLinks (encrypted Google token) is closed to every browser, even the owner', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'googleLinks/alice'), { refresh: 'sealed', status: 'ok' }); });
+  await assertFails(getDoc(doc(as('alice'), 'googleLinks/alice')));
+  await assertFails(setDoc(doc(as('alice'), 'googleLinks/alice'), { refresh: 'mine' }));
+  await assertFails(deleteDoc(doc(as('alice'), 'googleLinks/alice')));
+  await assertFails(getDoc(doc(as('bob'), 'googleLinks/alice')));
+});

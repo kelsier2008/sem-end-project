@@ -156,6 +156,8 @@
   N.testPush = () => api('/api/notify/push', { action: 'test' });
 
   // ---- WhatsApp ----
+  // Google Calendar link (see api/google/link.js).
+  N.gcal = (action) => api('/api/google/link', { action });
   N.phoneStart = (phone) => api('/api/notify/phone', { action: 'start', phone });
   N.phoneVerify = (code) => api('/api/notify/phone', { action: 'verify', code });
   N.phoneRemove = () => api('/api/notify/phone', { action: 'remove' });
