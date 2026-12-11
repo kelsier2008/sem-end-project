@@ -18,9 +18,10 @@ window.CAMPUSBOARD_FIREBASE = {
 
 /*
  * Options.
- *   staySignedIn: false (default) = a sign-in ends when the tab or browser is closed, so the
- *   login page appears every time the app is opened. Set true to keep people signed in.
+ *   staySignedIn: true = a sign-in is remembered on this computer, so closing the tab or the
+ *   browser and coming back opens the app straight away. Signing out still ends it.
+ *   Set false to ask for the password again every time the browser is closed.
  */
 window.CAMPUSBOARD_OPTIONS = {
-  staySignedIn: false,
+  staySignedIn: true,
 };

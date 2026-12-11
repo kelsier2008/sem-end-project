@@ -158,6 +158,11 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // ---- Google Calendar connection (encrypted token): the server only, never a browser ----
+    match /googleLinks/{uid} {
+      allow read, write: if false;
+    }
+
     // ---- Reminder history ----
     // Created by the server only. A list query must filter on uid == your own ID.
     match /notifications/{id} {

@@ -1,8 +1,25 @@
 {
   "headers": [
-    { "source": "/sw.js", "headers": [
-      { "key": "Cache-Control", "value": "no-cache" },
-      { "key": "Service-Worker-Allowed", "value": "/" }
-    ] }
-  ]
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/notify/dispatch.js": {
+      "maxDuration": 30
+    },
+    "api/google/callback.js": {
+      "maxDuration": 30
+    }
+  }
 }

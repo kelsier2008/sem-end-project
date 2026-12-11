@@ -16,7 +16,7 @@ Everything below is free (Firebase's Spark plan, no card needed). It takes about
   that one device, so they can't be used from another browser or phone, and anyone with access to that
   browser can clear them. Each account has its own notices, read marks and stars, and starts empty, so one person's notices and
   deadlines never show for another account. Real, shared accounts need Firebase (below).
-- To keep people signed in between visits instead, set `staySignedIn: true` in `firebase-config.js`.
+- People stay signed in on their computer (`staySignedIn: true` in `firebase-config.js`), so closing the tab or browser and coming back opens the app straight away. Signing out ends it. Set it to `false` to ask for the password again every time the browser is closed.
 
 ## What you get
 

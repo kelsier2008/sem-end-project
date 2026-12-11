@@ -248,7 +248,7 @@
       read: !!n.read,
       starred: !!n.starred,
       done: !!n.done,
-      source: n.source === 'user' ? 'user' : 'sample',
+      source: n.source === 'user' ? 'user' : n.source === 'google' ? 'google' : 'sample',
       createdAt: date(n.createdAt) || date(n.publishedAt) || new Date().toISOString(),
     };
   }
@@ -623,7 +623,7 @@
           </div>
         </div>
         <div class="nt-actions">
-          ${n.deadline ? `<a class="round-btn" href="${esc(gcalUrl(n))}" target="_blank" rel="noopener noreferrer" aria-label="Add ${title} to Google Calendar" title="Add to Google Calendar">${icon('calendarDays', 'sm')}</a>` : ''}
+          ${n.deadline && n.source !== 'google' ? `<a class="round-btn" href="${esc(gcalUrl(n))}" target="_blank" rel="noopener noreferrer" aria-label="Add ${title} to Google Calendar" title="Add to Google Calendar">${icon('calendarDays', 'sm')}</a>` : ''}
           ${n.source === 'user' ? `<button type="button" class="round-btn" data-action="edit-item" data-id="${id}" aria-label="Edit ${title}" title="Edit">${icon('pencil', 'sm')}</button>
           <button type="button" class="round-btn" data-action="delete" data-id="${id}" aria-label="Delete ${title}" title="Delete">${icon('trash', 'sm')}</button>` : `<button type="button" class="round-btn" data-action="open" data-id="${id}" aria-label="View ${title}" title="View details">${icon('arrowRight', 'sm')}</button>`}
         </div>
@@ -1295,7 +1295,7 @@
             <span><strong>${esc(link.label || 'Open link')}</strong><small>${esc(hostOf(link.url))} · opens in a new tab</small></span>
             ${icon('external', 'sm')}
           </a>` : ''}
-        ${gcalUrl(n) ? `
+        ${gcalUrl(n) && n.source !== 'google' ? `
           <a class="action-link" href="${esc(gcalUrl(n))}" target="_blank" rel="noopener noreferrer">
             <span><strong>Add to Google Calendar</strong><small>calendar.google.com · opens in a new tab</small></span>
             ${icon('calendarDays', 'sm')}
@@ -1308,6 +1308,7 @@
         </dl>
         <p class="source-note">${icon('info', 'sm')}<span>${mine
           ? (accountMode() ? 'This notice is private to your account. Only you can see, edit or delete it.' : 'You added this notice in this browser. Only you can see it, edit it or delete it.')
+          : n.source === 'google' ? 'Imported from your Google Calendar. Change it in Google Calendar and it updates here within about 5 minutes. You can still mark it complete.'
           : 'Sample announcement for this prototype. It is fictional and can’t be edited.'}</span></p>
       </div>
       <div class="modal-footer">
@@ -1805,6 +1806,12 @@
       }, 'verify'); break;
       case 'nf-phone-remove': nfAct(async () => { await DDNotify.phoneRemove(); state.nf.consent = false; toast('WhatsApp number removed'); }); break;
       case 'nf-wa-on': nfAct(async () => { if (!state.nf.consent) return; await DDNotify.setWhatsapp(true); state.nf.consent = false; toast('WhatsApp reminders turned on'); }); break;
+      case 'gcal-connect': gcalAct(async () => { const r = await DDNotify.gcal('start'); location.href = r.url; await new Promise(() => {}); }); break;
+      case 'gcal-sync': gcalAct(async () => { const r = await DDNotify.gcal('sync'); toast(`Calendar synced${r.created ? `: ${r.created} new` : ''}`); }); break;
+      case 'gcal-disconnect': (async () => {
+        const ok = await confirmDialog({ title: 'Disconnect Google Calendar?', message: 'Events imported from your calendar will be removed from DeadlineDeck. Your Google Calendar itself isn’t changed.', confirmLabel: 'Disconnect', danger: true });
+        if (ok) gcalAct(async () => { await DDNotify.gcal('disconnect'); toast('Google Calendar disconnected'); });
+      })(); break;
       case 'nf-wa-off': nfAct(async () => { await DDNotify.setWhatsapp(false); toast('WhatsApp reminders turned off'); }); break;
       case 'go-notif-settings': while (modals.length) closeTop({ restore: false }); location.hash = '#preferences'; setTimeout(() => { const el = document.getElementById('notif-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); break;
       case 'open-notifications': while (modals.length) closeTop({ restore: false }); location.hash = '#notifications'; break;
@@ -1871,7 +1878,7 @@
   // runs in demo mode (no sign-in, notices kept in this browser).
   // ===================================================================
   const account = { user: null, profile: null, admin: false, raw: [], us: { read: {}, starred: {}, done: {} }, users: [], unsubs: [], gen: 0, ready: false };
-  const PANEL_TONE = { contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber', user: 'blue', shield: 'rose' };
+  const PANEL_TONE = { contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber', user: 'blue', shield: 'rose', calendarDays: 'blue' };
   const authRoot = () => document.getElementById('auth-root');
 
   function accountMode() { return !!(window.CBAccount && window.CBAccount.enabled); }
@@ -1926,6 +1933,7 @@
     // Leave an #admin link alone while signing in; only clear it when someone signs out.
     // Pop-ups carry notice titles, so they go too; the next person starts on the Notices page.
     if (els.toasts) els.toasts.innerHTML = '';
+    state.gcal = null;
     if (wasSignedIn && location.hash !== '#notices') history.replaceState(null, '', location.pathname + location.search + '#notices');
   }
 
@@ -1933,12 +1941,13 @@
   function rebuildAccountNotices() {
     const uid = account.user.uid;
     state.notices = account.raw.filter((r) => r.authorUid === uid).map((r) => {
-      const n = normalize(Object.assign({}, r, { source: 'user' }));
+      const src = r.gcal === true ? 'google' : 'user'; // imported from Google Calendar: read-only here
+      const n = normalize(Object.assign({}, r, { source: src }));
       if (!n) return null;
       n.authorUid = r.authorUid;
       n.mine = r.authorUid === uid;
-      n.canEdit = true;
-      n.source = 'user';
+      n.canEdit = src === 'user';
+      n.source = src;
       n.read = !!account.us.read[r.id];
       n.starred = !!account.us.starred[r.id];
       n.done = !!account.us.done[r.id];
@@ -2103,6 +2112,49 @@
       <button type="button" class="btn secondary block" data-action="sign-out">Sign out</button>`;
   }
 
+  // ---- Google Calendar connection (account mode) ----
+  const gcalAgo = (ms) => { if (!ms) return 'not yet'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+  function gcalPanelHTML() {
+    const g = state.gcal;
+    if (!g) { loadGcal(); }
+    let body;
+    if (!g || g.loading) body = '<p class="settings-text">Checking…</p>';
+    else if (g.failed) body = '<p class="settings-text">Couldn’t check Google Calendar right now. Reload to try again.</p>';
+    else if (!g.configured) body = '<p class="settings-text">Google Calendar isn’t set up on the server yet. Once it is, you’ll be able to connect your calendar here.</p>';
+    else if (g.connected) body = `
+        <p class="storage-status ${g.status === 'reconnect' || g.error ? 'warn' : 'ok'}">${icon(g.status === 'reconnect' || g.error ? 'alert' : 'checkCircle', 'sm')}${g.status === 'reconnect' ? 'Google access was removed. Connect again.' : g.error ? esc(g.error) : `Connected${g.email ? ` as ${esc(g.email)}` : ''}. Last synced ${esc(gcalAgo(g.lastSyncAt))}.`}</p>
+        <p class="settings-text">Upcoming events from your calendar show up as notices in Events and get your normal reminders. They are read-only here; change them in Google Calendar. Checked about every 5 minutes.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          ${g.status === 'reconnect' ? `<button type="button" class="btn primary" data-action="gcal-connect">Connect again</button>` : `<button type="button" class="btn secondary" data-action="gcal-sync"${g.busy ? ' disabled' : ''}>${icon('reset', 'sm')}Sync now</button>`}
+          <button type="button" class="btn secondary" data-action="gcal-disconnect"${g.busy ? ' disabled' : ''}>Disconnect</button>
+        </div>`;
+    else body = `
+        <p class="settings-text">Connect your Google Calendar and upcoming events appear here automatically, with reminders. DeadlineDeck only reads your calendar. It never changes it.</p>
+        <button type="button" class="btn primary" style="align-self:flex-start" data-action="gcal-connect"${g.busy ? ' disabled' : ''}>${icon('calendarDays', 'sm')}Connect Google Calendar</button>`;
+    return `
+      <section class="panel settings-panel" id="gcal-settings" aria-label="Google Calendar">
+        <div class="panel-header"><span class="tile" data-tone="${PANEL_TONE.calendarDays || ''}">${icon('calendarDays')}</span><div><h2>Google Calendar</h2><p>Bring your calendar events in as notices.</p></div></div>
+        ${body}
+      </section>`;
+  }
+  function loadGcal() {
+    if (state.gcal || !window.DDNotify || !DDNotify.gcal) return;
+    state.gcal = { loading: true };
+    // Google sends people back with ?gcal=connected / denied / error.
+    const back = new URLSearchParams(location.search).get('gcal');
+    if (back) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      toast(back === 'connected' ? 'Google Calendar connected. Your events are on the way.' : back === 'denied' ? 'Google Calendar was not connected.' : 'Couldn’t connect Google Calendar. Please try again.', back === 'connected' ? undefined : 'error');
+    }
+    DDNotify.gcal('status').then((r) => { state.gcal = r; }).catch(() => { state.gcal = { failed: true }; })
+      .finally(() => { if (state.route === 'preferences') render(); });
+  }
+  async function gcalAct(fn) {
+    state.gcal = Object.assign({}, state.gcal, { busy: true }); render();
+    try { await fn(); } catch (e) { toast(e.message || 'Something went wrong.', 'error'); }
+    state.gcal = null; render();
+  }
+
   function viewSettingsAccount() {
     const theme = currentTheme();
     const p = account.profile || {};
@@ -2118,6 +2170,7 @@
       <div class="settings">
         <div class="page-header"><div><h1>Settings</h1><p>Notifications, appearance, your account, and shortcuts.</p></div></div>
         ${notifSettingsHTML()}
+        ${gcalPanelHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
           `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('user', 'Your account', 'Your notices are saved to your account, and only you can see them.', `
