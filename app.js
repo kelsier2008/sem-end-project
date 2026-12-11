@@ -161,6 +161,20 @@
     return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${yr}`;
   }
   const fmtDateTime = (d) => `${fmtDate(d)}, ${fmtTime(d)}`;
+
+  // "Add to Google Calendar": a prefilled event link. No sign-in or permission is needed here;
+  // Google asks the person to confirm and save it in their own calendar.
+  function gcalUrl(n) {
+    if (!n.deadline) return null;
+    const start = new Date(n.deadline);
+    if (isNaN(start.getTime())) return null;
+    const end = new Date(start.getTime() + (isEventLike(n) ? 60 : 30) * 60000);
+    const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const details = [n.summary || n.body || '', n.link && isHttpUrl(n.link.url) ? n.link.url : '', `${n.category} · ${PRIORITY_LABEL[n.priority] || ''} priority`, 'Added from DeadlineDeck']
+      .filter(Boolean).join('\n\n').slice(0, 1500);
+    const q = new URLSearchParams({ action: 'TEMPLATE', text: `${isEventLike(n) ? '' : 'Due: '}${n.title}`, dates: `${stamp(start)}/${stamp(end)}`, details });
+    return `https://calendar.google.com/calendar/render?${q.toString()}`;
+  }
   const longDate = (d) => `${DAYS_LONG[d.getDay()]} ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}`;
   function fmtPosted(iso) {
     const d = new Date(iso);
@@ -609,6 +623,7 @@
           </div>
         </div>
         <div class="nt-actions">
+          ${n.deadline ? `<a class="round-btn" href="${esc(gcalUrl(n))}" target="_blank" rel="noopener noreferrer" aria-label="Add ${title} to Google Calendar" title="Add to Google Calendar">${icon('calendarDays', 'sm')}</a>` : ''}
           ${n.source === 'user' ? `<button type="button" class="round-btn" data-action="edit-item" data-id="${id}" aria-label="Edit ${title}" title="Edit">${icon('pencil', 'sm')}</button>
           <button type="button" class="round-btn" data-action="delete" data-id="${id}" aria-label="Delete ${title}" title="Delete">${icon('trash', 'sm')}</button>` : `<button type="button" class="round-btn" data-action="open" data-id="${id}" aria-label="View ${title}" title="View details">${icon('arrowRight', 'sm')}</button>`}
         </div>
@@ -1279,6 +1294,11 @@
           <a class="action-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">
             <span><strong>${esc(link.label || 'Open link')}</strong><small>${esc(hostOf(link.url))} · opens in a new tab</small></span>
             ${icon('external', 'sm')}
+          </a>` : ''}
+        ${gcalUrl(n) ? `
+          <a class="action-link" href="${esc(gcalUrl(n))}" target="_blank" rel="noopener noreferrer">
+            <span><strong>Add to Google Calendar</strong><small>calendar.google.com · opens in a new tab</small></span>
+            ${icon('calendarDays', 'sm')}
           </a>` : ''}
         <dl class="details-grid">
           <div><dt>Due</dt><dd>${dl ? `${esc(fmtDateTime(dl.date))} (${esc(dl.rel.toLowerCase())})` : 'No due date'}</dd></div>
