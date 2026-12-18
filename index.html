@@ -10,14 +10,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=DM+Serif+Display:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=7">
-  <link rel="stylesheet" href="workspace.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="workspace.css?v=8">
   <script>
     // Set the theme before the page paints so it never flashes the wrong colours.
     (function () {
       var t = null;
       try { t = localStorage.getItem('campusboard:theme'); } catch (e) {}
-      if (t !== 'light' && t !== 'dark' && t !== 'black') {
+      if (t !== 'light' && t !== 'dark') {
         t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }
       document.documentElement.dataset.theme = t;
@@ -64,11 +64,7 @@
           <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Create Notice</span>
         </button>
         <div class="bell-wrap" id="bell-wrap"><button class="icon-btn bell mag-icon" data-action="bell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button><div id="notif-panel"></div></div>
-        <div class="theme-pills" role="group" aria-label="Theme">
-          <button type="button" data-action="set-theme" data-value="light" title="Light screen">☀️</button>
-          <button type="button" data-action="set-theme" data-value="dark" title="Dark screen">🌙</button>
-          <button type="button" data-action="set-theme" data-value="black" title="Black screen">⚫</button>
-        </div>
+        <button class="theme-switch" data-action="theme-toggle" role="switch" aria-label="Switch theme"><span class="ts-sun" data-icon="sun"></span><span class="ts-moon" data-icon="moon"></span><span class="ts-thumb"></span></button>
         <div class="user-wrap" id="user-wrap"></div>
       </header>
 
@@ -84,13 +80,13 @@
   <div id="modal-root"></div>
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=7"></script>
-  <script src="firebase-config.js?v=7"></script>
-  <script src="motion.js?v=7"></script>
-  <script src="account.js?v=7"></script>
-  <script src="notifications.js?v=7"></script>
-  <script src="landing.js?v=7"></script>
-  <script src="workspace.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="data.js?v=8"></script>
+  <script src="firebase-config.js?v=8"></script>
+  <script src="motion.js?v=8"></script>
+  <script src="account.js?v=8"></script>
+  <script src="notifications.js?v=8"></script>
+  <script src="landing.js?v=8"></script>
+  <script src="workspace.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
