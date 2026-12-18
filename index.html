@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DeadlineDeck</title>
-  <meta name="description" content="Stay updated. Never miss a deadline. Your campus announcements, all in one place.">
-  <meta name="theme-color" content="#FAF7F2">
+  <title>DeadlineDeck — Student Productivity & Deadline Workspace</title>
+  <meta name="description" content="Stay updated. Never miss a deadline. Tasks, deadlines, focus timer, lo-fi soundscapes, notes, habits, and campus notices in one cozy workspace.">
+  <meta name="theme-color" content="#FAF6EC">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=DM+Serif+Display:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="workspace.css?v=3">
   <script>
     // Set the theme before the page paints so it never flashes the wrong colours.
     (function () {
@@ -24,12 +25,25 @@
   </script>
 </head>
 <body>
+  <!-- Alive, non-distracting ambient background stage -->
+  <div id="bg-stage" class="bg-stage" aria-hidden="true">
+    <div class="bg-mesh"></div>
+    <div class="bg-shapes" data-parallax="0.03">
+      <svg class="bg-doodle d1" viewBox="0 0 120 120"><circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="6 8"/></svg>
+      <svg class="bg-doodle d2" viewBox="0 0 140 140"><rect x="24" y="24" width="92" height="92" rx="22" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(14 70 70)"/></svg>
+      <svg class="bg-doodle d3" viewBox="0 0 160 90"><path d="M10 45 Q 45 10, 80 45 T 150 45" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <svg class="bg-doodle d4" viewBox="0 0 100 100"><polygon points="50,10 88,82 12,82" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    </div>
+    <canvas id="bg-particles" class="bg-particles"></canvas>
+    <div id="cursor-spotlight" class="cursor-spotlight"></div>
+  </div>
+
   <button class="skip-link" data-action="skip">Skip to content</button>
 
   <div class="app" id="app">
     <!-- Sidebar (desktop), icon rail (tablet). Phones use the drawer instead. -->
     <aside class="sidebar" aria-label="Sidebar">
-      <a class="logo" href="#notices" aria-label="DeadlineDeck, go to notices">
+      <a class="logo mag-btn" href="#dashboard" aria-label="DeadlineDeck, go to dashboard">
         <span class="logo-mark"><svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg></span>
         <span class="logo-text">DeadlineDeck</span>
       </a>
@@ -40,16 +54,16 @@
     <div class="main">
       <header class="topbar">
         <button class="icon-btn only-mobile" data-action="menu" aria-label="Open menu"><span data-icon="menu"></span></button>
-        <a class="logo-mark only-mobile" href="#notices" aria-label="DeadlineDeck, go to notices"><svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg></a>
-        <div class="search" role="search" hidden>
-          <label class="sr-only" for="search">Search notices</label>
-          <input id="search" type="search" placeholder="Search notices" autocomplete="off" spellcheck="false">
+        <a class="logo-mark only-mobile" href="#dashboard" aria-label="DeadlineDeck, go to dashboard"><svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg></a>
+        <div class="search search-expand" role="search">
+          <label class="sr-only" for="search">Search workspace</label>
+          <input id="search" type="search" placeholder="Search notices, tasks, notes…" autocomplete="off" spellcheck="false">
         </div>
         <span class="spacer"></span>
-        <button class="btn primary add-btn" data-action="add" aria-label="Create notice">
+        <button class="btn primary add-btn mag-btn ripple" data-action="add" aria-label="Create notice">
           <span data-icon="plus" data-icon-class="sm"></span><span class="add-label">Create Notice</span>
         </button>
-        <div class="bell-wrap" id="bell-wrap"><button class="icon-btn bell" data-action="bell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button><div id="notif-panel"></div></div>
+        <div class="bell-wrap" id="bell-wrap"><button class="icon-btn bell mag-icon" data-action="bell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><span data-icon="bell"></span><span class="bell-badge" hidden></span></button><div id="notif-panel"></div></div>
         <button class="theme-switch" data-action="theme-toggle" role="switch" aria-label="Switch theme"><span class="ts-sun" data-icon="sun"></span><span class="ts-moon" data-icon="moon"></span><span class="ts-thumb"></span></button>
         <div class="user-wrap" id="user-wrap"></div>
       </header>
@@ -59,14 +73,20 @@
     <nav class="tabbar" id="tabbar" aria-label="Quick navigation"></nav>
   </div>
 
+  <div id="mini-player" class="mini-player" hidden></div>
+  <div id="landing-root" class="landing-root" hidden></div>
   <div id="auth-root" class="auth-root" hidden></div>
+  <div id="cmdk-root" class="cmdk-root" hidden></div>
   <div id="modal-root"></div>
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
-  <script src="data.js"></script>
-  <script src="firebase-config.js"></script>
-  <script src="account.js"></script>
-  <script src="notifications.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=3"></script>
+  <script src="firebase-config.js?v=3"></script>
+  <script src="motion.js?v=3"></script>
+  <script src="account.js?v=3"></script>
+  <script src="notifications.js?v=3"></script>
+  <script src="landing.js?v=3"></script>
+  <script src="workspace.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

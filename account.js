@@ -269,7 +269,7 @@
 
   A.mountLogin = function (root, opts = {}) {
     const demo = !!opts.demo; // demo mode: no real accounts yet, so nothing is checked
-    let view = 'in'; // 'in' | 'up' | 'reset'
+    let view = opts.initialView === 'up' || opts.initialView === 'reset' ? opts.initialView : 'in'; // 'in' | 'up' | 'reset'
     let busy = false;
 
     function copy() {
@@ -305,8 +305,9 @@
           <p class="field-hint">For deadline reminders on WhatsApp. Just type your mobile number. We’ll ask you to confirm it with a code before sending anything.</p>
         </div>` : ''}
         ${passwordField('a-password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters.' : '')}
+        ${up ? '<div class="pw-meter" id="pw-meter" aria-hidden="true"><span></span></div>' : ''}
         ${up || demo ? '' : '<div class="auth-row"><span class="spacer"></span><button type="button" class="link-btn" data-auth="view" data-view="reset">Forgot password?</button></div>'}
-        <button class="btn primary block" type="submit" data-busy-label="${up ? 'Creating account…' : 'Signing in…'}">${up ? 'Create account' : 'Sign in'}</button>`;
+        <button class="btn primary block mag-btn ripple" type="submit" data-busy-label="${up ? 'Creating account…' : 'Signing in…'}">${up ? 'Create account' : 'Sign in'}</button>`;
     }
 
     function render() {
@@ -315,7 +316,8 @@
         <div class="auth-shell">
           ${brandPanel()}
           <main class="auth-main">
-            <div class="auth-card">
+            <div class="auth-card auth-animate">
+              ${opts.onBack ? '<button type="button" class="link-btn auth-overview-back" data-auth="overview">← Back to overview</button>' : ''}
               <div class="auth-tabs" role="tablist" aria-label="Account">
                 <button type="button" role="tab" data-auth="view" data-view="in" aria-selected="${view !== 'up'}">Sign in</button>
                 <button type="button" role="tab" data-auth="view" data-view="up" aria-selected="${view === 'up'}">Create account</button>
@@ -422,7 +424,8 @@
       const t = e.target.closest('[data-auth]');
       if (!t || busy) return;
       const act = t.dataset.auth;
-      if (act === 'view') { view = t.dataset.view; render(); }
+      if (act === 'overview' && opts.onBack) { opts.onBack(); }
+      else if (act === 'view') { view = t.dataset.view; render(); }
       else if (act === 'toggle-pw') {
         const input = root.querySelector('#' + t.dataset.target);
         const show = input.type === 'password';
@@ -437,6 +440,20 @@
         alertBox('');
         setBusy(true);
         try { await A.google(); } catch (err) { setBusy(false); if (!isQuiet(err)) alertBox(friendly(err)); }
+      }
+    };
+    root.oninput = (e) => {
+      if (e.target && e.target.id === 'a-password') {
+        const meter = root.querySelector('#pw-meter span');
+        if (!meter) return;
+        const v = e.target.value || '';
+        let score = 0;
+        if (v.length >= 8) score += 1;
+        if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score += 1;
+        if (/\d/.test(v)) score += 1;
+        if (/[^A-Za-z0-9]/.test(v)) score += 1;
+        meter.style.width = (v.length ? Math.max(15, score * 25) : 0) + '%';
+        meter.dataset.strength = String(score);
       }
     };
     root.onsubmit = submit;
