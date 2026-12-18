@@ -1927,6 +1927,10 @@
 
   // While the landing or sign-in screen is up, the app behind it can't be reached or tabbed into.
   function setAppLocked(locked, mode = 'auth') {
+    if (locked && window.DDWorkspace) {
+      if (DDWorkspace.stopAllAudio) DDWorkspace.stopAllAudio();
+      if (DDWorkspace.stopTimers) DDWorkspace.stopTimers();
+    }
     els.app.inert = locked;
     els.app.setAttribute('aria-hidden', locked ? 'true' : 'false');
     document.body.classList.toggle('app-ready', !locked);
@@ -2032,6 +2036,16 @@
   }
 
   async function signOutNow() {
+    if (window.DDWorkspace) {
+      if (DDWorkspace.stopAllAudio) DDWorkspace.stopAllAudio();
+      if (DDWorkspace.stopTimers) DDWorkspace.stopTimers();
+    }
+    if (previewDemoActive) {
+      previewDemoActive = false;
+      clearDemoUser();
+      showLogin();
+      return;
+    }
     if (accountMode()) {
       // Take this browser off your reminders first, so the next person here never gets them.
       try { await Promise.race([DDNotify.detachDevice(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* signing out matters more */ }
