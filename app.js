@@ -48,15 +48,21 @@
 
   // Pages, in sidebar order. `count` adds a live number badge.
   const ROUTES = {
-    notices: { label: 'Notices', icon: 'listBox' },
-    deadlines: { label: 'Upcoming', icon: 'clock', count: (c) => c.upcoming },
+    dashboard: { label: 'Dashboard', icon: 'grid' },
+    tasks: { label: 'Tasks', icon: 'checkSquare', count: () => (window.DDWorkspace ? DDWorkspace.pendingTaskCount() : 0) },
+    deadlines: { label: 'Deadlines', icon: 'clock', count: (c) => c.upcoming },
     calendar: { label: 'Calendar', icon: 'calendarDays', nav: false },
+    notices: { label: 'Notices', icon: 'listBox' },
+    focus: { label: 'Focus Timer', icon: 'alarm' },
+    music: { label: 'Lo-Fi Audio', icon: 'headphones' },
+    notes: { label: 'Notes', icon: 'fileText' },
+    habits: { label: 'Habits', icon: 'flame' },
+    tools: { label: 'Toolkit', icon: 'sparkles' },
     completed: { label: 'Completed', icon: 'checkCircle' },
     notifications: { label: 'Notifications', icon: 'bell', count: (c) => c.notif, nav: false },
     preferences: { label: 'Settings', icon: 'gear' },
   };
-  // Links from older versions (Overview, All Notices, Categories…) land on the one Notices page.
-  const ROUTE_ALIAS = { dashboard: 'notices', all: 'notices', categories: 'notices', important: 'notices', unread: 'notices', '': 'notices' };
+  const ROUTE_ALIAS = { all: 'notices', categories: 'notices', important: 'notices', unread: 'notices', '': 'dashboard' };
 
   // The Notices and Completed pages share one layout.
   const FEEDS = {
@@ -76,6 +82,11 @@
   // Simple line icons (drawn in the style of the open-source Lucide set).
   const ICONS = {
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+    checkSquare: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m9 12 2 2 4-4"/>',
+    headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+    fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+    flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+    sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     star: '<path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/>',
     mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
@@ -378,18 +389,24 @@
   // stored for this person. Otherwise the app falls back to alerts it works out in the browser.
   const storedMode = () => accountMode() && !!window.DDNotify && !!DDNotify.server;
   function notifFeed() {
+    const wsItems = window.DDWorkspace && DDWorkspace.workspaceReminders
+      ? DDWorkspace.workspaceReminders().map((w) => ({
+          id: w.id, stored: false, headline: w.headline, text: w.text, read: false,
+          at: new Date().toISOString(), noticeId: null, kind: w.kind, cat: w.cat, route: w.route,
+        }))
+      : [];
     if (storedMode()) {
       return DDNotify.items.map((x) => ({
         id: x.id, stored: true, headline: x.headline || 'Reminder', text: x.text || x.title, read: !!x.read,
         at: x.createdAt, noticeId: x.noticeId, kind: x.kind, cat: x.category,
-      }));
+      })).concat(wsItems);
     }
     const seen = readSeen();
     const label = { overdue: 'Overdue', today: 'Due today', soon: 'Coming up' };
     return alertList().map((x) => ({
       id: x.key, stored: false, headline: label[x.level], text: `“${x.n.title}”: ${x.dl.rel}`, read: seen.has(x.key),
       at: x.dl.date.toISOString(), noticeId: x.n.id, kind: x.level, cat: x.n.category,
-    }));
+    })).concat(wsItems);
   }
   function ago(iso) {
     const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -673,7 +690,7 @@
   // Phone: a bottom tab bar with the pages used most, plus a "More" button for the full menu.
   function tabbarHTML() {
     const tab = (key, label, ic) => `<a href="#${key}" data-nav="${key}" class="${state.route === key ? 'is-active' : ''}" ${state.route === key ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
-    return `${tab('notices', 'Notices', 'listBox')}${tab('deadlines', 'Upcoming', 'calendarClock')}${tab('completed', 'Completed', 'checkCircle')}${tab('preferences', 'Settings', 'gear')}
+    return `${tab('dashboard', 'Home', 'grid')}${tab('tasks', 'Tasks', 'checkSquare')}${tab('focus', 'Focus', 'alarm')}${tab('tools', 'Tools', 'sparkles')}
       <button type="button" data-action="menu" aria-label="More">${icon('more')}<span>More</span></button>`;
   }
 
@@ -997,6 +1014,13 @@
   }
 
   const VIEWS = {
+    dashboard: () => (window.DDWorkspace ? DDWorkspace.views.dashboard() : viewFeed('notices')),
+    tasks: () => (window.DDWorkspace ? DDWorkspace.views.tasks() : ''),
+    focus: () => (window.DDWorkspace ? DDWorkspace.views.focus() : ''),
+    music: () => (window.DDWorkspace ? DDWorkspace.views.music() : ''),
+    notes: () => (window.DDWorkspace ? DDWorkspace.views.notes() : ''),
+    habits: () => (window.DDWorkspace ? DDWorkspace.views.habits() : ''),
+    tools: () => (window.DDWorkspace ? DDWorkspace.views.tools() : ''),
     notices: () => viewFeed('notices'),
     deadlines: viewDeadlines,
     calendar: viewCalendar,
@@ -1044,6 +1068,7 @@
       state.notifNew = new Set(unseenAlerts().map((x) => x.key));
       markAlertsSeen(alertList());
     }
+    const routeChanged = state.shownRoute !== state.route;
     state.shownRoute = state.route;
     els.app.dataset.route = state.route;
     els.nav.innerHTML = navHTML(counts());
@@ -1054,9 +1079,11 @@
     }
     const tabbar = document.getElementById('tabbar');
     if (tabbar) tabbar.innerHTML = tabbarHTML();
+    els.view.classList.toggle('route-enter', routeChanged);
     els.view.innerHTML = VIEWS[state.route]();
+    if (window.DDWorkspace) DDWorkspace.afterRender(els.view, routeChanged);
     if (els.search.value !== state.search) els.search.value = state.search;
-    document.title = state.route === 'notices' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
+    document.title = state.route === 'dashboard' ? 'DeadlineDeck' : `${ROUTES[state.route].label} · DeadlineDeck`;
     updateThemeButton();
     renderUserMenu();
     updateBell();
@@ -1742,7 +1769,16 @@
     const { action, id, value } = t.dataset;
     switch (action) {
       case 'open': openDetails(id, captureFocus(document.body, t)); break;
-      case 'toggle-done': toggleDone(id); break;
+      case 'open-cmdk': if (window.DDWorkspace) DDWorkspace.openCmdK(); break;
+      case 'toggle-done': {
+        const wasDone = (byId(id) || {}).done;
+        toggleDone(id);
+        if (!wasDone && window.DDMotion) {
+          const r = t.getBoundingClientRect();
+          window.DDMotion.confetti(r.left + r.width / 2, r.top + r.height / 2);
+        }
+        break;
+      }
       case 'edit-item': openForm(byId(id), captureFocus(document.body, t)); break;
       case 'user-menu': state.menuOpen = !state.menuOpen; renderUserMenu(); break;
       case 'cal-prev': { const d = new Date(state.cal.y, state.cal.m - 1, 1); state.cal = { y: d.getFullYear(), m: d.getMonth() }; state.calSel = null; render(); break; }
@@ -1762,7 +1798,9 @@
         state.bellOpen = false; renderBell();
         if (f && f.stored && !f.read) DDNotify.markRead([id]).catch(() => {});
         if (f && !f.stored) markAlertsSeen(alertList());
-        if (value && byId(value)) openDetails(value, captureFocus(document.body, t)); else { render(); }
+        if (value && byId(value)) openDetails(value, captureFocus(document.body, t));
+        else if (f && f.route) { location.hash = '#' + f.route; }
+        else { render(); }
         break;
       }
       case 'notif-toggle-read': { const f = notifFeed().find((x) => x.id === id); if (f) DDNotify.markRead([id], !f.read).catch(() => toast('Couldn’t update that. Check your connection.', 'error')); break; }
@@ -1838,8 +1876,7 @@
     }
     if (!modals.length && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      const box = document.getElementById('page-search') || els.search;
-      if (box) { box.focus(); box.select(); }
+      if (window.DDWorkspace && DDWorkspace.openCmdK) DDWorkspace.openCmdK();
       return;
     }
     if (modals.length) {
@@ -1881,20 +1918,43 @@
   const PANEL_TONE = { contrast: 'violet', database: 'blue', info: 'emerald', keyboard: 'amber', user: 'blue', shield: 'rose', calendarDays: 'blue' };
   const authRoot = () => document.getElementById('auth-root');
 
-  function accountMode() { return !!(window.CBAccount && window.CBAccount.enabled); }
+  const forceLocalDemo = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('demo') === '1';
+  let previewDemoActive = false;
+  function accountMode() { return !previewDemoActive && !forceLocalDemo() && !!(window.CBAccount && window.CBAccount.enabled); }
   const initialOf = (name) => esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
 
-  // While the sign-in screen is up, the app behind it can't be reached or tabbed into.
-  function setAppLocked(locked) {
+  const landingRoot = () => document.getElementById('landing-root');
+
+  // While the landing or sign-in screen is up, the app behind it can't be reached or tabbed into.
+  function setAppLocked(locked, mode = 'auth') {
     els.app.inert = locked;
     els.app.setAttribute('aria-hidden', locked ? 'true' : 'false');
     document.body.classList.toggle('app-ready', !locked);
-    authRoot().hidden = !locked;
-    if (!locked) authRoot().innerHTML = ''; // don't leave typed emails or passwords in the page
+    const lr = landingRoot();
+    if (lr) {
+      lr.hidden = !(locked && mode === 'landing');
+      if (!locked || mode !== 'landing') lr.innerHTML = '';
+    }
+    authRoot().hidden = !(locked && mode === 'auth');
+    if (!locked || mode !== 'auth') authRoot().innerHTML = ''; // don't leave typed emails or passwords in the page
     document.body.classList.toggle('has-modal', locked);
   }
-  function showLogin() { setAppLocked(true); CBAccount.mountLogin(authRoot()); }
-  function showLoading(text) { setAppLocked(true); CBAccount.mountMessage(authRoot(), { tone: 'loading', title: text || 'Loading your dashboard…', text: '' }); }
+  function showLanding(mountAuthFn) {
+    const lr = landingRoot();
+    if (!lr || !window.DDLanding) { mountAuthFn('in'); return; }
+    setAppLocked(true, 'landing');
+    DDLanding.mount(lr, {
+      onAuth: (initialView) => mountAuthFn(initialView),
+      onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
+      onDemo: () => { previewDemoActive = true; enterDemo({ name: 'Student Demo', email: 'demo@deadlinedeck.local' }); },
+    });
+  }
+  function showLogin(initialView) {
+    if (!initialView && window.DDLanding) { showLanding((v) => showLogin(v)); return; }
+    setAppLocked(true, 'auth');
+    CBAccount.mountLogin(authRoot(), { initialView: initialView || 'in', onBack: () => showLanding((v) => showLogin(v)) });
+  }
+  function showLoading(text) { setAppLocked(true, 'auth'); CBAccount.mountMessage(authRoot(), { tone: 'loading', title: text || 'Loading your dashboard…', text: '' }); }
   function showBlocked() {
     setAppLocked(true);
     CBAccount.mountMessage(authRoot(), {
@@ -1921,7 +1981,8 @@
     state.calSel = null; state.justDone = null;
     state.dlCategory = 'all';
     state.search = '';
-    state.route = 'notices';
+    state.route = 'dashboard';
+    if (window.DDWorkspace) DDWorkspace.resetCache();
     if (els.search) els.search.value = '';
     // Wipe the screen too, so nothing from the previous person is left in the page.
     if (els.view) els.view.innerHTML = '';
@@ -2070,7 +2131,8 @@
     toasted.clear();
     state.filters = {};
     state.search = '';
-    state.route = 'notices';
+    state.route = 'dashboard';
+    if (window.DDWorkspace) DDWorkspace.resetCache();
     if (els.search) els.search.value = '';
     if (els.view) els.view.innerHTML = '';
     if (els.nav) els.nav.innerHTML = '';
@@ -2080,11 +2142,17 @@
     if (note) { note.innerHTML = ''; delete note.dataset.sig; }
   }
 
-  function showDemoLogin() {
+  function showDemoLogin(initialView) {
     demo.user = null;
     wipeScreen();
-    setAppLocked(true);
-    CBAccount.mountLogin(authRoot(), { demo: true, onDemo: (u) => { setDemoUser(u); enterDemo(u); } });
+    if (!initialView && window.DDLanding) { showLanding((v) => showDemoLogin(v)); return; }
+    setAppLocked(true, 'auth');
+    CBAccount.mountLogin(authRoot(), {
+      demo: true,
+      initialView: initialView || 'in',
+      onBack: () => showLanding((v) => showDemoLogin(v)),
+      onDemo: (u) => { setDemoUser(u); enterDemo(u); },
+    });
   }
 
   function enterDemo(u) {
@@ -2273,6 +2341,19 @@
     els.toasts = document.getElementById('toasts');
 
     document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon, el.dataset.iconClass || ''); });
+    if (window.DDWorkspace) {
+      DDWorkspace.init({
+        person,
+        notices: () => state.notices,
+        go: (r) => { location.hash = '#' + r; },
+        openAddNotice: () => openForm(null),
+        openNotice: (nid) => openDetails(nid),
+        toggleTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
+        toast,
+        rerender: renderAll,
+      });
+      DDWorkspace.bindView(els.view);
+    }
 
     state.notices = [];
     state.route = routeFromHash();
@@ -2341,7 +2422,9 @@
         renderAll();
       }
     });
-    if (accountMode()) startAccounts(); else startDemoGate();
+    if (forceLocalDemo()) {
+      enterDemo({ name: 'Student Demo', email: 'demo@deadlinedeck.local' });
+    } else if (accountMode()) startAccounts(); else startDemoGate();
     setInterval(tick, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   }
