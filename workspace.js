@@ -62,7 +62,7 @@
       notes: [],
       noteFolders: ['General'],
       habits: [],
-      focus: { focusMin: 25, totalMinutes: 0, sessionsToday: 0, lastDate: t, dailyStats: {}, logs: [] },
+      focus: { focusMin: 30, totalSec: 30 * 60, secLeft: 30 * 60, totalMinutes: 0, sessionsToday: 0, lastDate: t, dailyStats: {}, logs: [] },
       planner: [],
       timetable: [],
       exams: [],
@@ -154,6 +154,19 @@
   let cacheKey = null;
   let cacheData = null;
 
+  function syncTimerFromAccount(ws) {
+    clearInterval(focusTimer.interval);
+    focusTimer.interval = null;
+    focusTimer.running = false;
+    const f = ws.focus || {};
+    const mins = Math.max(1, Math.min(MAX_TIMER_MINS, Number(f.focusMin) || 30));
+    focusTimer.totalSec = Number(f.totalSec) > 0 ? Number(f.totalSec) : mins * 60;
+    focusTimer.secLeft = Number.isFinite(Number(f.secLeft)) && Number(f.secLeft) > 0 && Number(f.secLeft) <= focusTimer.totalSec
+      ? Number(f.secLeft)
+      : focusTimer.totalSec;
+    focusTimer.taskId = f.taskId || '';
+  }
+
   function loadWS() {
     const k = storeKey();
     if (cacheKey === k && cacheData) return cacheData;
@@ -174,12 +187,14 @@
           return Object.assign({}, c, { start: (parts[0] || '09:00').trim(), end: (parts[1] || '10:00').trim() });
         });
         cacheKey = k;
+        syncTimerFromAccount(cacheData);
         return cacheData;
       }
     } catch (e) { /* fall back */ }
     cacheData = def;
     cacheKey = k;
     saveWS();
+    syncTimerFromAccount(cacheData);
     return cacheData;
   }
 
@@ -574,7 +589,7 @@
   // 3. SIMPLE FOCUS TIMER (Single Timer · 1 to 300 mins / 5 hours max)
   // ===================================================================
   const MAX_TIMER_MINS = 300; // 5 hours
-  const focusTimer = { secLeft: 25 * 60, totalSec: 25 * 60, running: false, interval: null, taskId: '' };
+  const focusTimer = { secLeft: 30 * 60, totalSec: 30 * 60, running: false, interval: null, taskId: '' };
   const fmtSec = (s) => {
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -582,15 +597,23 @@
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   };
 
+  function persistTimerState() {
+    if (!cacheData) return;
+    cacheData.focus.focusMin = Math.max(1, Math.round(focusTimer.totalSec / 60));
+    cacheData.focus.totalSec = focusTimer.totalSec;
+    cacheData.focus.secLeft = focusTimer.secLeft;
+    cacheData.focus.taskId = focusTimer.taskId || '';
+    saveWS();
+  }
+
   function setTimerMinutes(mins) {
-    const m = Math.max(1, Math.min(MAX_TIMER_MINS, Math.round(Number(mins) || 25)));
+    const m = Math.max(1, Math.min(MAX_TIMER_MINS, Math.round(Number(mins) || 30)));
     clearInterval(focusTimer.interval);
     focusTimer.running = false;
     focusTimer.totalSec = m * 60;
     focusTimer.secLeft = m * 60;
-    const ws = loadWS();
-    ws.focus.focusMin = m;
-    saveWS();
+    loadWS();
+    persistTimerState();
   }
 
   function logFocusMinutes(mins, label) {
@@ -612,6 +635,7 @@
     if (!focusTimer.running) return;
     if (focusTimer.secLeft > 0) {
       focusTimer.secLeft -= 1;
+      if (focusTimer.secLeft % 5 === 0) persistTimerState();
     } else {
       clearInterval(focusTimer.interval);
       focusTimer.running = false;
@@ -623,6 +647,7 @@
         try { new Notification('DeadlineDeck Timer', { body: `Your ${mins}-minute timer is complete!` }); } catch (e) {}
       }
       focusTimer.secLeft = focusTimer.totalSec;
+      persistTimerState();
       ctx.rerender();
       return;
     }
@@ -864,6 +889,7 @@
   };
 
   WS.stopTimers = function () {
+    persistTimerState();
     clearInterval(focusTimer.interval);
     focusTimer.interval = null;
     focusTimer.running = false;
@@ -1454,7 +1480,7 @@
       else if (e.target.id === 'ws-task-sort') { ui.taskSort = e.target.value; ctx.rerender(); }
       else if (e.target.id === 'ws-note-subj') { ui.noteSubject = e.target.value; ctx.rerender(); }
       else if (e.target.id === 'ws-note-folder') { ui.noteFolder = e.target.value; ctx.rerender(); }
-      else if (e.target.id === 'focus-task-sel') { focusTimer.taskId = e.target.value; }
+      else if (e.target.id === 'focus-task-sel') { focusTimer.taskId = e.target.value; persistTimerState(); }
       else if (e.target.dataset.ws === 'sub-toggle') {
         const t = ws.tasks.find((x) => x.id === e.target.dataset.tid);
         const s = t && (t.subtasks || []).find((x) => x.id === e.target.dataset.sid);
@@ -1569,8 +1595,12 @@
       else if (act === 'att-add') { const t = ws.tasks.find((x) => x.id === btn.dataset.tid); const lbl = document.getElementById('new-att-label'); const url = document.getElementById('new-att-url'); if (t && url && /^https?:\/\//.test(url.value.trim())) { t.attachments = t.attachments || []; t.attachments.push({ label: (lbl && lbl.value.trim()) || 'Link', url: url.value.trim() }); saveWS(); ctx.rerender(); } else ctx.toast('Enter a valid https:// link'); }
       else if (act === 'att-del') { const t = ws.tasks.find((x) => x.id === btn.dataset.tid); if (t) { t.attachments.splice(Number(btn.dataset.idx), 1); saveWS(); ctx.rerender(); } }
       else if (act === 'fpreset') { setTimerMinutes(Number(btn.dataset.m)); ctx.rerender(); }
-      else if (act === 'ftoggle') { if (focusTimer.running) { clearInterval(focusTimer.interval); focusTimer.running = false; } else { focusTimer.running = true; focusTimer.interval = setInterval(tickFocus, 1000); } ctx.rerender(); }
-      else if (act === 'freset') { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.secLeft = focusTimer.totalSec; ctx.rerender(); }
+      else if (act === 'ftoggle') {
+        if (focusTimer.running) { clearInterval(focusTimer.interval); focusTimer.running = false; persistTimerState(); }
+        else { focusTimer.running = true; focusTimer.interval = setInterval(tickFocus, 1000); }
+        ctx.rerender();
+      }
+      else if (act === 'freset') { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.secLeft = focusTimer.totalSec; persistTimerState(); ctx.rerender(); }
       else if (act === 'mpl') { ui.musicPlaylist = btn.dataset.p; ctx.rerender(); }
       else if (act === 'mstop-all') { WS.stopAllAudio(); ctx.rerender(); }
       else if (act === 'mplay') { const same = audio.playing && audio.trackId === btn.dataset.id; toggleMusic(same ? null : btn.dataset.id); ctx.rerender(); }
