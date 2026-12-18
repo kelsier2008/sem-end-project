@@ -50,7 +50,35 @@
     { id: 'quick_notes', label: 'Quick Notes & Tools', visible: true },
   ];
 
+  function isDemoPreview() {
+    const p = ctx.person();
+    return !!(p && p.email === 'demo@deadlinedeck.local');
+  }
+
+  function emptyData() {
+    const t = todayStr();
+    return {
+      tasks: [],
+      notes: [],
+      noteFolders: ['General'],
+      habits: [],
+      focus: { focusMin: 25, totalMinutes: 0, sessionsToday: 0, lastDate: t, dailyStats: {}, logs: [] },
+      planner: [],
+      timetable: [],
+      exams: [],
+      cgpa: [],
+      cgpaFactor: 9.5,
+      flashcards: [],
+      studySessions: [],
+      projects: [],
+      resources: [],
+      dashWidgets: DEFAULT_WIDGETS.map((w) => Object.assign({}, w)),
+      reminderPrefs: { tasks: true, classes: true, habits: true, exams: true },
+    };
+  }
+
   function defaultData() {
+    if (!isDemoPreview()) return emptyData();
     const t = todayStr();
     const tom = todayStr(new Date(Date.now() + 86400000));
     const in3 = todayStr(new Date(Date.now() + 3 * 86400000));
@@ -160,6 +188,10 @@
   }
 
   WS.resetCache = function () { cacheKey = null; cacheData = null; };
+  WS.clearAccountData = function () {
+    try { localStorage.removeItem(storeKey()); } catch (e) {}
+    cacheKey = null; cacheData = null;
+  };
   WS.pendingTaskCount = function () { return loadWS().tasks.filter((t) => t.status !== 'done').length; };
 
   // ===================================================================
@@ -315,7 +347,7 @@
           <div class="ws-card-head"><h2>Focus &amp; Soundscape</h2><a href="#focus" class="section-link">Open Studio →</a></div>
           <div class="ws-fm-row">
             <div class="ws-fm-box">
-              <span class="ws-eyebrow">${focusTimer.kind === 'stopwatch' ? 'Stopwatch' : focusTimer.mode.toUpperCase()}</span>
+              <span class="ws-eyebrow">Focus Timer</span>
               <strong class="ws-mono-big" id="dash-focus-clock">${fmtSec(focusTimer.secLeft)}</strong>
               <div class="ws-focus-btns">
                 <button type="button" class="btn primary sm" data-ws="ftoggle">${focusTimer.running ? 'Pause' : 'Start'}</button>
@@ -539,9 +571,10 @@
   }
 
   // ===================================================================
-  // 3. FOCUS TIMER (Pomodoro + Stopwatch + Countdown + Custom Timers + Weekly Stats)
+  // 3. SIMPLE FOCUS TIMER (Single Timer · 1 to 300 mins / 5 hours max)
   // ===================================================================
-  const focusTimer = { kind: 'pomodoro', mode: 'focus', secLeft: 25 * 60, totalSec: 25 * 60, customLabel: '', running: false, interval: null, taskId: '' };
+  const MAX_TIMER_MINS = 300; // 5 hours
+  const focusTimer = { secLeft: 25 * 60, totalSec: 25 * 60, running: false, interval: null, taskId: '' };
   const fmtSec = (s) => {
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -549,11 +582,15 @@
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   };
 
-  function focusDurationSec(mode) {
-    const f = loadWS().focus;
-    if (mode === 'short') return (f.shortMin || 5) * 60;
-    if (mode === 'long') return (f.longMin || 15) * 60;
-    return (f.focusMin || 25) * 60;
+  function setTimerMinutes(mins) {
+    const m = Math.max(1, Math.min(MAX_TIMER_MINS, Math.round(Number(mins) || 25)));
+    clearInterval(focusTimer.interval);
+    focusTimer.running = false;
+    focusTimer.totalSec = m * 60;
+    focusTimer.secLeft = m * 60;
+    const ws = loadWS();
+    ws.focus.focusMin = m;
+    saveWS();
   }
 
   function logFocusMinutes(mins, label) {
@@ -566,30 +603,24 @@
     ws.focus.dailyStats = ws.focus.dailyStats || {};
     ws.focus.dailyStats[today] = (ws.focus.dailyStats[today] || 0) + mins;
     const task = ws.tasks.find((t) => t.id === focusTimer.taskId);
-    ws.focus.logs.unshift({ at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mins, task: task ? task.title : (label || 'General Study') });
+    ws.focus.logs.unshift({ at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mins, task: task ? task.title : (label || 'Study Session') });
     ws.focus.logs = ws.focus.logs.slice(0, 20);
     saveWS();
   }
 
   function tickFocus() {
     if (!focusTimer.running) return;
-    if (focusTimer.kind === 'stopwatch') {
-      focusTimer.secLeft += 1;
-    } else if (focusTimer.secLeft > 0) {
+    if (focusTimer.secLeft > 0) {
       focusTimer.secLeft -= 1;
     } else {
       clearInterval(focusTimer.interval);
       focusTimer.running = false;
       playChime();
       const mins = Math.max(1, Math.round(focusTimer.totalSec / 60));
-      if (focusTimer.kind !== 'pomodoro' || focusTimer.mode === 'focus') {
-        logFocusMinutes(mins, focusTimer.customLabel || 'Focus Session');
-        ctx.toast(`Session complete! +${mins}m logged.`);
-      } else {
-        ctx.toast('Break finished! Ready for your next focus block.');
-      }
+      logFocusMinutes(mins, 'Study Session');
+      ctx.toast(`Timer complete! +${mins} mins logged.`);
       if ('Notification' in window && Notification.permission === 'granted') {
-        try { new Notification('DeadlineDeck Timer', { body: 'Your timer has finished!' }); } catch (e) {}
+        try { new Notification('DeadlineDeck Timer', { body: `Your ${mins}-minute timer is complete!` }); } catch (e) {}
       }
       focusTimer.secLeft = focusTimer.totalSec;
       ctx.rerender();
@@ -600,7 +631,7 @@
     const ring = document.getElementById('focus-ring');
     if (el) el.textContent = fmtSec(focusTimer.secLeft);
     if (del) del.textContent = fmtSec(focusTimer.secLeft);
-    if (ring && focusTimer.kind !== 'stopwatch') {
+    if (ring) {
       const pct = (focusTimer.totalSec - focusTimer.secLeft) / (focusTimer.totalSec || 1);
       ring.style.strokeDashoffset = String(440 * (1 - pct));
     }
@@ -609,7 +640,8 @@
   function renderFocus() {
     const ws = loadWS();
     const today = todayStr();
-    const pct = focusTimer.kind === 'stopwatch' ? 1 : (focusTimer.totalSec - focusTimer.secLeft) / (focusTimer.totalSec || 1);
+    const curMins = Math.round(focusTimer.totalSec / 60);
+    const pct = (focusTimer.totalSec - focusTimer.secLeft) / (focusTimer.totalSec || 1);
     const tasks = ws.tasks.filter((t) => t.status !== 'done');
     const last7 = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(Date.now() - (6 - i) * 86400000);
@@ -622,26 +654,22 @@
     return `
       <div class="ws-page">
         <div class="ws-head-row reveal-item">
-          <div><h1 class="ws-h1">Focus Timer</h1><p class="ws-sub">Pomodoro, Stopwatch, Countdown, Custom Activity Timers &amp; Weekly Stats.</p></div>
-          <div class="segmented">
-            <button type="button" data-ws="fkind" data-k="pomodoro" aria-current="${focusTimer.kind === 'pomodoro'}">Pomodoro</button>
-            <button type="button" data-ws="fkind" data-k="stopwatch" aria-current="${focusTimer.kind === 'stopwatch'}">Stopwatch</button>
-            <button type="button" data-ws="fkind" data-k="countdown" aria-current="${focusTimer.kind === 'countdown'}">Countdown</button>
-          </div>
+          <div><h1 class="ws-h1">Focus Timer</h1><p class="ws-sub">Enter your study time in minutes (up to 300 mins / 5 hours) and press Start.</p></div>
         </div>
 
         <div class="ws-focus-layout">
           <section class="panel ws-focus-card reveal-item">
-            ${focusTimer.kind === 'pomodoro' ? `
-              <div class="segmented">
-                <button type="button" data-ws="fmode" data-m="focus" aria-current="${focusTimer.mode === 'focus'}">Focus (${ws.focus.focusMin}m)</button>
-                <button type="button" data-ws="fmode" data-m="short" aria-current="${focusTimer.mode === 'short'}">Short (${ws.focus.shortMin}m)</button>
-                <button type="button" data-ws="fmode" data-m="long" aria-current="${focusTimer.mode === 'long'}">Long (${ws.focus.longMin}m)</button>
-              </div>` : focusTimer.kind === 'countdown' ? `
-              <form class="ws-inline-add" id="ws-cd-set">
-                <input class="input ws-num" type="number" name="mins" min="1" max="180" value="20" aria-label="Minutes">
-                <button type="submit" class="btn secondary sm">Set Minutes</button>
-              </form>` : `<span class="ws-eyebrow">Count-Up Stopwatch</span>`}
+            <form class="ws-inline-add" id="ws-timer-set" style="margin:0;justify-content:center;align-items:center">
+              <label for="ws-timer-mins" class="timer-unit">Time:</label>
+              <div class="timer-input-wrap">
+                <input class="input ws-num" id="ws-timer-mins" type="number" name="mins" min="1" max="300" value="${curMins}" required aria-label="Minutes (1 to 300)">
+                <span class="timer-unit">mins</span>
+              </div>
+              <button type="submit" class="btn secondary sm">Set</button>
+            </form>
+            <div class="ws-tool-shortcuts" style="justify-content:center">
+              ${[[15, '15 min'], [25, '25 min'], [45, '45 min'], [60, '60 min (1h)'], [120, '120 min (2h)'], [300, '300 min (5h)']].map(([m, lbl]) => `<button type="button" class="chip${curMins === m ? ' is-on' : ''}" data-ws="fpreset" data-m="${m}">${lbl}</button>`).join('')}
+            </div>
 
             <div class="focus-ring-wrap">
               <svg viewBox="0 0 160 160" class="focus-svg">
@@ -652,7 +680,7 @@
             </div>
 
             <div class="field ws-focus-task">
-              <label for="focus-task-sel">Linked Task</label>
+              <label for="focus-task-sel">Linked Task (optional)</label>
               <select class="input" id="focus-task-sel">
                 <option value="">General Study Session</option>
                 ${tasks.map((t) => `<option value="${esc(t.id)}"${focusTimer.taskId === t.id ? ' selected' : ''}>${esc(t.title)}</option>`).join('')}
@@ -660,9 +688,8 @@
             </div>
 
             <div class="ws-focus-btns">
-              <button type="button" class="btn primary lg mag-btn ripple" data-ws="ftoggle">${focusTimer.running ? 'Pause' : (focusTimer.secLeft < focusTimer.totalSec && focusTimer.kind !== 'stopwatch' ? 'Resume' : 'Start')}</button>
+              <button type="button" class="btn primary lg mag-btn ripple" data-ws="ftoggle">${focusTimer.running ? 'Pause' : (focusTimer.secLeft < focusTimer.totalSec ? 'Resume' : 'Start Timer')}</button>
               <button type="button" class="btn secondary lg" data-ws="freset">Reset</button>
-              ${focusTimer.kind === 'stopwatch' && focusTimer.secLeft >= 60 ? `<button type="button" class="btn secondary lg" data-ws="fsw-save">Save (${Math.floor(focusTimer.secLeft / 60)}m)</button>` : ''}
             </div>
           </section>
 
@@ -671,30 +698,9 @@
             <div class="ws-bar-chart">
               ${last7.map((d) => `<div class="ws-bar-col"><div class="ws-bar-track"><div class="ws-bar-fill" style="height:${Math.round((d.mins / maxDay) * 100)}%" title="${d.mins}m"></div></div><small>${d.lbl}</small></div>`).join('')}
             </div>
-
-            <hr class="ws-hr">
-            <h3>Custom Activity Timers</h3>
-            <div class="ws-tool-shortcuts" style="margin:8px 0 10px">
-              ${(ws.focus.customTimers || []).map((ct) => `<span class="chip"><button type="button" class="link-btn" data-ws="fcust-run" data-id="${esc(ct.id)}">⏱ ${esc(ct.name)} (${ct.mins}m)</button> <button type="button" data-ws="fcust-del" data-id="${esc(ct.id)}">×</button></span>`).join('')}
-            </div>
-            <form class="ws-inline-add" id="ws-fcust-form">
-              <input class="input" name="name" placeholder="Activity (e.g. Lab Prep)" required>
-              <input class="input ws-num" type="number" name="mins" min="1" max="180" value="30" required>
-              <button type="submit" class="btn secondary sm">Save Preset</button>
-            </form>
-
-            <hr class="ws-hr">
-            <h3>Pomodoro Durations</h3>
-            <div class="ws-form-grid">
-              <div class="field"><label>Focus</label><input class="input" type="number" min="5" max="90" id="cfg-fmin" value="${ws.focus.focusMin}"></div>
-              <div class="field"><label>Short</label><input class="input" type="number" min="1" max="30" id="cfg-smin" value="${ws.focus.shortMin}"></div>
-              <div class="field"><label>Long</label><input class="input" type="number" min="5" max="45" id="cfg-lmin" value="${ws.focus.longMin}"></div>
-            </div>
-            <button type="button" class="btn secondary sm" data-ws="fsave-cfg" style="margin-top:8px">Update Durations</button>
-
             <hr class="ws-hr">
             <h3>Session History (${(ws.focus.dailyStats && ws.focus.dailyStats[today]) || 0}m today · ${ws.focus.totalMinutes}m total)</h3>
-            ${ws.focus.logs.length ? `<ul class="ws-log-list">${ws.focus.logs.slice(0, 8).map((l) => `<li><strong>${esc(l.task)}</strong><span>${l.mins}m · ${esc(l.at)}</span></li>`).join('')}</ul>` : '<p class="ws-empty-inline">Complete a session to build your history.</p>'}
+            ${ws.focus.logs.length ? `<ul class="ws-log-list">${ws.focus.logs.slice(0, 10).map((l) => `<li><strong>${esc(l.task)}</strong><span>${l.mins}m · ${esc(l.at)}</span></li>`).join('')}</ul>` : '<p class="ws-empty-inline">Complete a timer session to log your study time.</p>'}
           </section>
         </div>
       </div>`;
@@ -1507,17 +1513,13 @@
           ctx.toast(`Switched to folder “${name}”`);
         }
         f.reset(); ctx.rerender();
-      } else if (f.id === 'ws-cd-set') {
+      } else if (f.id === 'ws-timer-set') {
         e.preventDefault();
-        const m = Math.max(1, Math.min(180, Number(f.mins.value) || 20));
-        clearInterval(focusTimer.interval); focusTimer.running = false;
-        focusTimer.totalSec = m * 60; focusTimer.secLeft = m * 60; focusTimer.customLabel = `Countdown (${m}m)`;
+        const raw = Number(f.mins.value);
+        if (!raw || raw < 1 || raw > MAX_TIMER_MINS) { ctx.toast('Enter between 1 and 300 minutes (5 hours max).'); return; }
+        setTimerMinutes(raw);
+        ctx.toast(`Timer set to ${Math.round(raw)} mins`);
         ctx.rerender();
-      } else if (f.id === 'ws-fcust-form') {
-        e.preventDefault();
-        ws.focus.customTimers = ws.focus.customTimers || [];
-        ws.focus.customTimers.push({ id: uid(), name: f.name.value.trim(), mins: Math.max(1, Number(f.mins.value) || 25) });
-        saveWS(); f.reset(); ctx.rerender();
       } else if (f.id === 'ws-habit-form') {
         e.preventDefault(); ws.habits.push({ id: uid(), name: f.name.value.trim(), freq: f.freq.value, history: {} }); saveWS(); f.reset(); ctx.rerender();
       } else if (f.id === 'ws-planner-form') {
@@ -1566,14 +1568,9 @@
       else if (act === 'sub-del') { const t = ws.tasks.find((x) => x.id === btn.dataset.tid); if (t) { t.subtasks = (t.subtasks || []).filter((s) => s.id !== btn.dataset.sid); saveWS(); ctx.rerender(); } }
       else if (act === 'att-add') { const t = ws.tasks.find((x) => x.id === btn.dataset.tid); const lbl = document.getElementById('new-att-label'); const url = document.getElementById('new-att-url'); if (t && url && /^https?:\/\//.test(url.value.trim())) { t.attachments = t.attachments || []; t.attachments.push({ label: (lbl && lbl.value.trim()) || 'Link', url: url.value.trim() }); saveWS(); ctx.rerender(); } else ctx.toast('Enter a valid https:// link'); }
       else if (act === 'att-del') { const t = ws.tasks.find((x) => x.id === btn.dataset.tid); if (t) { t.attachments.splice(Number(btn.dataset.idx), 1); saveWS(); ctx.rerender(); } }
-      else if (act === 'fkind') { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.kind = btn.dataset.k; focusTimer.customLabel = ''; if (focusTimer.kind === 'stopwatch') { focusTimer.secLeft = 0; focusTimer.totalSec = 0; } else if (focusTimer.kind === 'countdown') { focusTimer.totalSec = 20 * 60; focusTimer.secLeft = 20 * 60; } else { focusTimer.totalSec = focusDurationSec(focusTimer.mode); focusTimer.secLeft = focusTimer.totalSec; } ctx.rerender(); }
-      else if (act === 'fmode') { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.mode = btn.dataset.m; focusTimer.totalSec = focusDurationSec(focusTimer.mode); focusTimer.secLeft = focusTimer.totalSec; ctx.rerender(); }
+      else if (act === 'fpreset') { setTimerMinutes(Number(btn.dataset.m)); ctx.rerender(); }
       else if (act === 'ftoggle') { if (focusTimer.running) { clearInterval(focusTimer.interval); focusTimer.running = false; } else { focusTimer.running = true; focusTimer.interval = setInterval(tickFocus, 1000); } ctx.rerender(); }
-      else if (act === 'freset') { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.secLeft = focusTimer.kind === 'stopwatch' ? 0 : focusTimer.totalSec; ctx.rerender(); }
-      else if (act === 'fsw-save') { const m = Math.floor(focusTimer.secLeft / 60); logFocusMinutes(m, 'Stopwatch Study'); clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.secLeft = 0; ctx.toast(`Logged ${m}m from stopwatch`); ctx.rerender(); }
-      else if (act === 'fcust-run') { const ct = (ws.focus.customTimers || []).find((x) => x.id === btn.dataset.id); if (ct) { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.kind = 'countdown'; focusTimer.totalSec = ct.mins * 60; focusTimer.secLeft = ct.mins * 60; focusTimer.customLabel = ct.name; ctx.toast(`Loaded ${ct.name} (${ct.mins}m)`); ctx.rerender(); } }
-      else if (act === 'fcust-del') { ws.focus.customTimers = (ws.focus.customTimers || []).filter((x) => x.id !== btn.dataset.id); saveWS(); ctx.rerender(); }
-      else if (act === 'fsave-cfg') { ws.focus.focusMin = Math.max(5, Math.min(90, Number(document.getElementById('cfg-fmin').value) || 25)); ws.focus.shortMin = Math.max(1, Math.min(30, Number(document.getElementById('cfg-smin').value) || 5)); ws.focus.longMin = Math.max(5, Math.min(45, Number(document.getElementById('cfg-lmin').value) || 15)); saveWS(); if (!focusTimer.running && focusTimer.kind === 'pomodoro') { focusTimer.totalSec = focusDurationSec(focusTimer.mode); focusTimer.secLeft = focusTimer.totalSec; } ctx.toast('Durations updated'); ctx.rerender(); }
+      else if (act === 'freset') { clearInterval(focusTimer.interval); focusTimer.running = false; focusTimer.secLeft = focusTimer.totalSec; ctx.rerender(); }
       else if (act === 'mpl') { ui.musicPlaylist = btn.dataset.p; ctx.rerender(); }
       else if (act === 'mstop-all') { WS.stopAllAudio(); ctx.rerender(); }
       else if (act === 'mplay') { const same = audio.playing && audio.trackId === btn.dataset.id; toggleMusic(same ? null : btn.dataset.id); ctx.rerender(); }

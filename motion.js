@@ -81,8 +81,7 @@
       rafId = null;
       if (document.hidden || reduced() || !ctx) return;
       ctx.clearRect(0, 0, w, h);
-      const th = document.documentElement.dataset.theme;
-      const dark = th === 'dark' || th === 'black';
+      const dark = document.documentElement.dataset.theme === 'dark';
       const lineBase = dark ? '232, 210, 122' : '45, 106, 103';
 
       for (let i = 0; i < pts.length; i++) {

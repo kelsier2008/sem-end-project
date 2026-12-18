@@ -70,7 +70,8 @@
   A.google = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
   A.reset = (email) => auth.sendPasswordResetEmail(email);
   A.signOut = () => auth.signOut();
-  A.resendVerification = () => (auth.currentUser ? auth.currentUser.sendEmailVerification() : Promise.reject(new Error('Not signed in')));
+  const VERIFY_URL = { url: location.origin + '/' };
+  A.resendVerification = () => (auth.currentUser ? auth.currentUser.sendEmailVerification(VERIFY_URL) : Promise.reject(new Error('Not signed in')));
   A.checkVerified = async () => {
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
@@ -88,7 +89,7 @@
     // person's own settings. Nothing is ever sent to it until they confirm it with a code.
     if (phone) { try { await db.doc('notifSettings/' + cred.user.uid).set({ phoneDraft: phone, updatedAt: new Date().toISOString() }, { merge: true }); } catch (e) { /* they can add it in Settings */ } }
     try { await cred.user.updateProfile({ displayName: name }); } catch (e) { /* the profile document has the name */ }
-    try { await cred.user.sendEmailVerification(); } catch (e) { /* not essential */ }
+    try { await cred.user.sendEmailVerification(VERIFY_URL); } catch (e) { /* not essential */ }
     return cred.user;
   };
 
@@ -217,27 +218,29 @@
 
   const LOGO_CAL = '<svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg>';
 
-  function brandPanel() {
-    return `
-      <aside class="auth-brand auth-brand-rich">
-        <div class="auth-logo">${LOGO_CAL}<span>DeadlineDeck</span></div>
-        <span class="land-eyebrow">All-in-One Student Workspace</span>
-        <h1>Stay calm.<br>Never miss a <em>deadline</em>.</h1>
-        <p>Your private desk for tasks, deadlines, Pomodoro focus, lo-fi soundscapes, subject notes, habits, and campus notices.</p>
-        <div class="auth-preview-pills">
-          <span>📋 Kanban &amp; Tasks</span>
-          <span>⏱ Focus Timer</span>
-          <span>🎧 Lo-Fi Mixer</span>
-          <span>🗒️ Notes &amp; Folders</span>
-          <span>🔥 Habit Streaks</span>
-          <span>🎓 CGPA &amp; Timetable</span>
-        </div>
-        <div class="auth-mini-desk">
-          <div class="amd-row"><span class="amd-dot"></span><strong>DBMS Lab Submission</strong><small>Due Today · 5:00 PM</small></div>
-          <div class="amd-row"><span class="amd-dot is-teal"></span><strong>25m Deep Focus + Soft Rain</strong><small>Ready to start</small></div>
-        </div>
-      </aside>`;
-  }
+  const SUN_SVG = '<svg class="icon" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const MOON_SVG = '<svg class="icon" width="16" height="16" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  const themeSwitchHTML = (attr) => `<button type="button" class="theme-switch" ${attr} role="switch" aria-checked="${document.documentElement.dataset.theme === 'dark'}" aria-label="Switch theme" title="Switch light / dark theme"><span class="ts-sun">${SUN_SVG}</span><span class="ts-moon">${MOON_SVG}</span><span class="ts-thumb"></span></button>`;
+
+  A.deleteLocalAccount = function (email) {
+    const id = String(email || '').trim().toLowerCase();
+    if (!id) return;
+    const all = readLocal();
+    delete all[id];
+    writeLocal(all);
+  };
+
+  A.deleteAccount = async function () {
+    const token = await A.idToken();
+    const r = await fetch('/api/account/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not delete account.');
+    try { await auth.signOut(); } catch (e) {}
+    return j;
+  };
 
   // The password box with a show / hide button.
   function passwordField(id, label, autocomplete, hint) {
@@ -333,18 +336,14 @@
     function render() {
       const c = copy();
       root.innerHTML = `
-        <div class="auth-shell">
-          ${brandPanel()}
+        <div class="auth-shell auth-single">
           <main class="auth-main">
             <div class="auth-card auth-animate">
               <div class="auth-card-top">
                 ${opts.onBack ? '<button type="button" class="link-btn auth-overview-back" data-auth="overview">← Back</button>' : '<span></span>'}
-                <div class="theme-pills sm" role="group" aria-label="Screen theme">
-                  <button type="button" data-auth="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme === 'light'}" title="Light">☀️</button>
-                  <button type="button" data-auth="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme === 'dark'}" title="Dark">🌙</button>
-                  <button type="button" data-auth="theme" data-t="black" aria-pressed="${document.documentElement.dataset.theme === 'black'}" title="Black">⚫</button>
-                </div>
+                ${themeSwitchHTML('data-auth="theme"')}
               </div>
+              <div class="auth-card-brand">${LOGO_CAL}<span>DeadlineDeck</span></div>
               <div class="auth-tabs" role="tablist" aria-label="Account">
                 <button type="button" role="tab" data-auth="view" data-view="in" aria-selected="${view !== 'up'}">Sign in</button>
                 <button type="button" role="tab" data-auth="view" data-view="up" aria-selected="${view === 'up'}">Create account</button>
@@ -452,7 +451,7 @@
       if (!t || busy) return;
       const act = t.dataset.auth;
       if (act === 'overview' && opts.onBack) { opts.onBack(); }
-      else if (act === 'theme' && opts.onTheme) { opts.onTheme(t.dataset.t); render(); }
+      else if (act === 'theme' && opts.onTheme) { opts.onTheme(); render(); }
       else if (act === 'view') { view = t.dataset.view; render(); }
       else if (act === 'toggle-pw') {
         const input = root.querySelector('#' + t.dataset.target);
@@ -497,17 +496,12 @@
 
     function render(msg = '', msgKind = '') {
       root.innerHTML = `
-        <div class="auth-shell">
-          ${brandPanel()}
+        <div class="auth-shell auth-single">
           <main class="auth-main">
             <div class="auth-card auth-animate">
               <div class="auth-card-top">
                 <button type="button" class="link-btn auth-overview-back" data-ve="signout">← Use different email</button>
-                <div class="theme-pills sm" role="group" aria-label="Screen theme">
-                  <button type="button" data-ve="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme === 'light'}" title="Light">☀️</button>
-                  <button type="button" data-ve="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme === 'dark'}" title="Dark">🌙</button>
-                  <button type="button" data-ve="theme" data-t="black" aria-pressed="${document.documentElement.dataset.theme === 'black'}" title="Black">⚫</button>
-                </div>
+                ${themeSwitchHTML('data-ve="theme"')}
               </div>
               <div class="auth-lock info" style="margin-bottom:12px">${icon('check', 26)}</div>
               <h2 class="auth-title">Verify your email</h2>
@@ -526,7 +520,7 @@
       const b = e.target.closest('[data-ve]');
       if (!b) return;
       const act = b.dataset.ve;
-      if (act === 'theme' && opts.onTheme) { opts.onTheme(b.dataset.t); render(); return; }
+      if (act === 'theme' && opts.onTheme) { opts.onTheme(); render(); return; }
       if (act === 'signout') { stopTimers(); if (opts.onSignOut) opts.onSignOut(); return; }
       if (act === 'check') {
         b.disabled = true; b.textContent = 'Checking…';

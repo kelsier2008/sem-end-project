@@ -16,6 +16,9 @@
     { id: 't3', title: 'HCI Prototype Presentation', tag: 'Project', due: 'In 3 days', done: false },
   ];
 
+  const SUN_SVG = '<svg class="icon" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const MOON_SVG = '<svg class="icon" width="16" height="16" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
   L.mount = function (root, { onAuth, onTheme, onDemo }) {
     if (!root) return;
     let activeTab = 'tasks';
@@ -32,6 +35,9 @@
               <a href="#land-features">Features</a>
               <a href="#land-toolkit">Student Toolkit</a>
             </nav>
+            <button type="button" class="theme-switch" data-land="theme" role="switch" aria-checked="${document.documentElement.dataset.theme === 'dark'}" aria-label="Switch theme" title="Switch light / dark theme">
+              <span class="ts-sun">${SUN_SVG}</span><span class="ts-moon">${MOON_SVG}</span><span class="ts-thumb"></span>
+            </button>
           </header>
 
           <section class="land-hero" id="top">
@@ -132,11 +138,6 @@
           <footer class="land-footer">
             <div class="lf-left">${LOGO_SVG}<strong>DeadlineDeck</strong><span>· Calm student productivity</span></div>
             <div class="lf-right">
-              <div class="theme-pills" role="group" aria-label="Screen theme">
-                <button type="button" data-land="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme === 'light'}" title="Light screen">☀️ Light</button>
-                <button type="button" data-land="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme === 'dark'}" title="Dark screen">🌙 Dark</button>
-                <button type="button" data-land="theme" data-t="black" aria-pressed="${document.documentElement.dataset.theme === 'black'}" title="Black screen">⚫ Black</button>
-              </div>
               <button type="button" class="btn primary sm mag-btn ripple" data-land="in">Login</button>
             </div>
           </footer>
@@ -149,7 +150,7 @@
       const l = e.target.closest('[data-land]');
       if (l) {
         const act = l.dataset.land;
-        if (act === 'theme') { onTheme && onTheme(l.dataset.t); render(); return; }
+        if (act === 'theme') { onTheme && onTheme(); render(); return; }
         if (act === 'demo') { onDemo && onDemo(); return; }
         onAuth && onAuth(act);
         return;

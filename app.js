@@ -985,7 +985,7 @@
         <div class="page-header"><div><h1>Settings</h1><p>Appearance, your saved data, and how this prototype works.</p></div></div>
         ${notifSettingsHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
-          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', '☀️ Light')}${themeBtn('dark', '🌙 Dark')}${themeBtn('black', '⚫ Black')}</div>`)}
+          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('database', 'Your data', 'Where your notices are kept.', `
           ${status}
           <p class="settings-text">DeadlineDeck stores everything in the browser’s localStorage for your account. That data belongs to this browser on this device only, and other accounts on this browser can't see it. It isn’t shared with classmates, other browsers or other devices.</p>
@@ -1169,27 +1169,22 @@
   // ===================================================================
   // Theme
   // ===================================================================
-  const VALID_THEMES = ['light', 'dark', 'black'];
-  const savedTheme = () => { const t = readKey(THEME_KEY); return VALID_THEMES.includes(t) ? t : null; };
-  const currentTheme = () => { const t = document.documentElement.dataset.theme; return VALID_THEMES.includes(t) ? t : 'light'; };
+  const savedTheme = () => { const t = readKey(THEME_KEY); return t === 'light' || t === 'dark' ? t : null; };
+  const currentTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   function setTheme(theme, remember = true) {
-    const next = VALID_THEMES.includes(theme) ? theme : 'light';
+    const next = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = next;
     if (remember) writeKey(THEME_KEY, next);
     updateThemeButton();
     if (state.route === 'preferences') render();
   }
   function updateThemeButton() {
-    const cur = currentTheme();
-    document.querySelectorAll('.theme-pills [data-action="set-theme"]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.dataset.value === cur));
-    });
-    const dark = cur !== 'light';
+    const dark = currentTheme() === 'dark';
     document.querySelectorAll('[data-action="theme-toggle"]').forEach((b) => {
       if (b.classList.contains('theme-switch')) {
         b.setAttribute('aria-checked', String(dark));
-        b.setAttribute('aria-label', 'Switch theme');
-        b.title = `Theme: ${cur}`;
+        b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+        b.title = dark ? 'Light theme' : 'Dark theme';
         return;
       }
       b.innerHTML = icon(dark ? 'sun' : 'moon');
@@ -1883,14 +1878,11 @@
       case 'go-notif-settings': while (modals.length) closeTop({ restore: false }); location.hash = '#preferences'; setTimeout(() => { const el = document.getElementById('notif-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); break;
       case 'open-notifications': while (modals.length) closeTop({ restore: false }); location.hash = '#notifications'; break;
       case 'clear-filters': clearFilters(); break;
-      case 'theme-toggle': {
-        const idx = VALID_THEMES.indexOf(currentTheme());
-        setTheme(VALID_THEMES[(idx + 1) % VALID_THEMES.length]);
-        break;
-      }
+      case 'theme-toggle': setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); break;
       case 'set-theme': setTheme(value); break;
       case 'reset': resetData(); break;
       case 'sign-out': signOutNow(); break;
+      case 'delete-account': deleteAccountNow(); break;
       case 'admin-block': adminBlock(id, value === 'true'); break;
       case 'admin-seed': adminSeed(); break;
       case 'focus-field': { const el = document.getElementById(value); if (el) el.focus(); break; }
@@ -1983,7 +1975,7 @@
     setAppLocked(true, 'landing');
     DDLanding.mount(lr, {
       onAuth: (initialView) => mountAuthFn(initialView),
-      onTheme: (t) => setTheme(t || VALID_THEMES[(VALID_THEMES.indexOf(currentTheme()) + 1) % VALID_THEMES.length]),
+      onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
       onDemo: () => {
         previewDemoActive = true;
         if (location.hash !== '#dashboard') history.pushState(null, '', '#dashboard');
@@ -1998,7 +1990,7 @@
     setAppLocked(true, 'auth');
     CBAccount.mountLogin(authRoot(), {
       initialView: initialView || 'in',
-      onTheme: (t) => setTheme(t),
+      onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
       onBack: () => { if (history.length > 1) history.back(); else showLanding((v) => showLogin(v, true), true); },
     });
   }
@@ -2079,6 +2071,37 @@
     CBAccount.setState(account.user.uid, { [kind]: { [id]: value } }).catch(() => toast('Couldn’t save that. Check your connection.'));
   }
 
+  async function deleteAccountNow() {
+    const ok = await confirmDialog({
+      title: 'Delete your account?',
+      message: 'This will permanently delete your account, all notices, tasks, notes, and settings. This cannot be undone.',
+      confirmLabel: 'Delete account',
+      danger: true,
+    });
+    if (!ok) return;
+    if (window.DDWorkspace) {
+      if (DDWorkspace.stopAllAudio) DDWorkspace.stopAllAudio();
+      if (DDWorkspace.stopTimers) DDWorkspace.stopTimers();
+      if (DDWorkspace.clearAccountData) DDWorkspace.clearAccountData();
+    }
+    if (accountMode()) {
+      try {
+        try { await Promise.race([DDNotify.detachDevice(), new Promise((r) => setTimeout(r, 2000))]); } catch (e) {}
+        await CBAccount.deleteAccount();
+        toast('Account deleted');
+      } catch (err) {
+        toast(err && err.message ? err.message : 'Could not delete account.', 'error');
+      }
+      return;
+    }
+    if (demo.user && demo.user.email) CBAccount.deleteLocalAccount(demo.user.email);
+    try { localStorage.removeItem(storeKey()); } catch (e) {}
+    previewDemoActive = false;
+    clearDemoUser();
+    toast('Account deleted');
+    showLogin();
+  }
+
   async function signOutNow() {
     if (window.DDWorkspace) {
       if (DDWorkspace.stopAllAudio) DDWorkspace.stopAllAudio();
@@ -2123,7 +2146,7 @@
         CBAccount.mountVerifyEmail(authRoot(), user, {
           onVerified: () => onAuthChange(user),
           onSignOut: signOutNow,
-          onTheme: (t) => setTheme(t),
+          onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
         });
         return;
       }
@@ -2224,7 +2247,7 @@
     CBAccount.mountLogin(authRoot(), {
       demo: true,
       initialView: initialView || 'in',
-      onTheme: (t) => setTheme(t),
+      onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
       onBack: () => { if (history.length > 1) history.back(); else showLanding((v) => showDemoLogin(v, true), true); },
       onDemo: (u) => { setDemoUser(u); enterDemo(u); },
     });
@@ -2315,7 +2338,7 @@
         ${notifSettingsHTML()}
         ${gcalPanelHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
-          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', '☀️ Light')}${themeBtn('dark', '🌙 Dark')}${themeBtn('black', '⚫ Black')}</div>`)}
+          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
         ${panel('user', 'Your account', 'Your notices are saved to your account, and only you can see them.', `
           <div class="user-card" style="margin:0"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div>${account.admin ? '<span class="pill admin" style="margin-left:auto">Administrator</span>' : ''}</div>
           <p class="settings-text">Account ID: <code>${esc(account.user.uid)}</code></p>
@@ -2324,7 +2347,10 @@
             <div><strong>${total - doneCount}</strong><span>To do</span></div>
             <div><strong>${doneCount}</strong><span>Completed</span></div>
           </div>
-          <button type="button" class="btn secondary" style="align-self:flex-start" data-action="sign-out">Sign out</button>`)}
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button type="button" class="btn secondary" data-action="sign-out">Sign out</button>
+            <button type="button" class="btn danger" data-action="delete-account">Delete account</button>
+          </div>`)}
         ${panel('keyboard', 'Keyboard shortcuts', 'Move faster without the mouse.', `
           <div class="shortcuts">
             <div class="shortcut"><kbd class="key">/</kbd>Search notices</div>
@@ -2423,7 +2449,7 @@
         go: (r) => { location.hash = '#' + r; },
         openAddNotice: () => openForm(null),
         openNotice: (nid) => openDetails(nid),
-        toggleTheme: () => { const i = VALID_THEMES.indexOf(currentTheme()); setTheme(VALID_THEMES[(i + 1) % VALID_THEMES.length]); },
+        toggleTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
         toast,
         rerender: renderAll,
       });
