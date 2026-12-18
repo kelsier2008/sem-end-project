@@ -30,16 +30,8 @@
             <a class="land-brand mag-btn" href="#top">${LOGO_SVG}<span>DeadlineDeck</span></a>
             <nav class="land-links" aria-label="Landing">
               <a href="#land-features">Features</a>
-              <a href="#land-demo">Interactive Demo</a>
               <a href="#land-toolkit">Student Toolkit</a>
             </nav>
-            <div class="land-actions">
-              <button type="button" class="icon-btn mag-icon" data-land="theme" aria-label="Toggle theme" title="Switch theme">
-                <svg class="icon" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-              </button>
-              <button type="button" class="btn secondary mag-btn ripple" data-land="in">Sign in</button>
-              <button type="button" class="btn primary mag-btn ripple" data-land="up">Get started</button>
-            </div>
           </header>
 
           <section class="land-hero" id="top">
@@ -48,8 +40,7 @@
               <h1 class="land-title reveal-item">Stay calm, hit every <em>deadline</em>, and own your semester.</h1>
               <p class="land-sub reveal-item">DeadlineDeck brings together your tasks, Kanban board, exam countdowns, Pomodoro timer, lo-fi soundscapes, notes, habits, and campus notices in one warm, distraction-free desk.</p>
               <div class="land-cta-row reveal-item">
-                <button type="button" class="btn primary lg mag-btn ripple" data-land="up">Create free account</button>
-                <button type="button" class="btn secondary lg mag-btn ripple" data-land="in">Sign in to your desk</button>
+                <button type="button" class="btn primary lg mag-btn ripple" data-land="in">Get Started</button>
                 ${onDemo ? '<button type="button" class="btn secondary lg mag-btn ripple" data-land="demo">Explore Demo Workspace →</button>' : ''}
               </div>
               <div class="land-trust reveal-item">
@@ -138,22 +129,13 @@
             </div>
           </section>
 
-          <section class="land-cta-band" id="land-demo">
-            <div>
-              <h2>Ready to organize your semester?</h2>
-              <p>Your existing campus notices and reminders are already waiting inside.</p>
-            </div>
-            <div class="land-cta-row">
-              <button type="button" class="btn primary lg mag-btn ripple" data-land="up">Create account</button>
-              <button type="button" class="btn secondary lg mag-btn ripple" data-land="in">Sign in</button>
-            </div>
-          </section>
-
           <footer class="land-footer">
             <div class="lf-left">${LOGO_SVG}<strong>DeadlineDeck</strong><span>· Calm student productivity</span></div>
             <div class="lf-right">
-              <button type="button" class="link-btn" data-land="in">Sign in</button>
-              <button type="button" class="link-btn" data-land="up">Create account</button>
+              <button type="button" class="icon-btn mag-icon" data-land="theme" aria-label="Toggle theme" title="Switch theme">
+                <svg class="icon" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+              </button>
+              <button type="button" class="btn primary sm mag-btn ripple" data-land="in">Login</button>
             </div>
           </footer>
         </div>

@@ -842,6 +842,30 @@
     toggleMusic(next.id);
   }
 
+  WS.stopAllAudio = function () {
+    audio.playing = false;
+    stopMusicNodes();
+    Object.values(audio.ambients).forEach((layer) => {
+      layer.on = false;
+      (layer.nodes || []).forEach((n) => { try { n.stop && n.stop(); n.disconnect && n.disconnect(); } catch (e) {} });
+      layer.nodes = [];
+      layer.gainNode = null;
+    });
+    if (audio.ctx && audio.ctx.state === 'running') {
+      try { audio.ctx.suspend(); } catch (e) {}
+    }
+    renderMiniPlayer();
+  };
+
+  WS.stopTimers = function () {
+    clearInterval(focusTimer.interval);
+    focusTimer.interval = null;
+    focusTimer.running = false;
+  };
+
+  window.addEventListener('pagehide', () => { WS.stopAllAudio(); WS.stopTimers(); });
+  window.addEventListener('beforeunload', () => { WS.stopAllAudio(); WS.stopTimers(); });
+
   function renderMiniPlayer() {
     const el = document.getElementById('mini-player');
     if (!el) return;
@@ -860,6 +884,7 @@
         <button type="button" class="btn primary sm" data-ws="mtoggle">${audio.playing ? 'Pause' : 'Play'}</button>
         <button type="button" class="btn secondary sm" data-ws="mnext" title="Next">⏭</button>
         <button type="button" class="btn ${audio.repeat ? 'primary' : 'secondary'} sm" data-ws="mrepeat" title="Repeat">↻</button>
+        <button type="button" class="btn secondary sm" data-ws="mstop" title="Stop all sound">✕</button>
       </div>`;
   }
 
@@ -869,8 +894,11 @@
       <div class="ws-page">
         <div class="ws-head-row reveal-item">
           <div><h1 class="ws-h1">Background Music &amp; Ambient Mixer</h1><p class="ws-sub">Royalty-free playlists + layerable Rain, Café, Forest &amp; Vinyl ambience.</p></div>
-          <div class="segmented">
-            ${[['all', 'All'], ['studying', 'Studying'], ['focusing', 'Focusing'], ['relaxing', 'Relaxing']].map(([k, l]) => `<button type="button" data-ws="mpl" data-p="${k}" aria-current="${ui.musicPlaylist === k}">${l}</button>`).join('')}
+          <div class="ws-head-controls">
+            ${(audio.playing || activeAmbientCount() > 0) ? '<button type="button" class="btn secondary sm" data-ws="mstop-all">✕ Stop All Sound</button>' : ''}
+            <div class="segmented">
+              ${[['all', 'All'], ['studying', 'Studying'], ['focusing', 'Focusing'], ['relaxing', 'Relaxing']].map(([k, l]) => `<button type="button" data-ws="mpl" data-p="${k}" aria-current="${ui.musicPlaylist === k}">${l}</button>`).join('')}
+            </div>
           </div>
         </div>
         <div class="ws-music-grid">
@@ -1544,6 +1572,7 @@
       else if (act === 'fcust-del') { ws.focus.customTimers = (ws.focus.customTimers || []).filter((x) => x.id !== btn.dataset.id); saveWS(); ctx.rerender(); }
       else if (act === 'fsave-cfg') { ws.focus.focusMin = Math.max(5, Math.min(90, Number(document.getElementById('cfg-fmin').value) || 25)); ws.focus.shortMin = Math.max(1, Math.min(30, Number(document.getElementById('cfg-smin').value) || 5)); ws.focus.longMin = Math.max(5, Math.min(45, Number(document.getElementById('cfg-lmin').value) || 15)); saveWS(); if (!focusTimer.running && focusTimer.kind === 'pomodoro') { focusTimer.totalSec = focusDurationSec(focusTimer.mode); focusTimer.secLeft = focusTimer.totalSec; } ctx.toast('Durations updated'); ctx.rerender(); }
       else if (act === 'mpl') { ui.musicPlaylist = btn.dataset.p; ctx.rerender(); }
+      else if (act === 'mstop-all') { WS.stopAllAudio(); ctx.rerender(); }
       else if (act === 'mplay') { const same = audio.playing && audio.trackId === btn.dataset.id; toggleMusic(same ? null : btn.dataset.id); ctx.rerender(); }
       else if (act === 'mamb') { toggleAmbientLayer(btn.dataset.id); ctx.rerender(); }
       else if (act === 'nfolder-del') {
@@ -1716,6 +1745,7 @@
     const mp = e.target.closest('#mini-player [data-ws]');
     if (!mp) return;
     if (mp.dataset.ws === 'mtoggle') { toggleMusic(); ctx.rerender(); }
+    else if (mp.dataset.ws === 'mstop') { WS.stopAllAudio(); ctx.rerender(); }
     else if (mp.dataset.ws === 'mnext') { skipTrack(1); ctx.rerender(); }
     else if (mp.dataset.ws === 'mprev') { skipTrack(-1); ctx.rerender(); }
     else if (mp.dataset.ws === 'mrepeat') { audio.repeat = !audio.repeat; renderMiniPlayer(); }
