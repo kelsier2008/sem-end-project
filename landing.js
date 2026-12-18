@@ -132,9 +132,11 @@
           <footer class="land-footer">
             <div class="lf-left">${LOGO_SVG}<strong>DeadlineDeck</strong><span>· Calm student productivity</span></div>
             <div class="lf-right">
-              <button type="button" class="icon-btn mag-icon" data-land="theme" aria-label="Toggle theme" title="Switch theme">
-                <svg class="icon" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-              </button>
+              <div class="theme-pills" role="group" aria-label="Screen theme">
+                <button type="button" data-land="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme === 'light'}" title="Light screen">☀️ Light</button>
+                <button type="button" data-land="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme === 'dark'}" title="Dark screen">🌙 Dark</button>
+                <button type="button" data-land="theme" data-t="black" aria-pressed="${document.documentElement.dataset.theme === 'black'}" title="Black screen">⚫ Black</button>
+              </div>
               <button type="button" class="btn primary sm mag-btn ripple" data-land="in">Login</button>
             </div>
           </footer>
@@ -147,7 +149,7 @@
       const l = e.target.closest('[data-land]');
       if (l) {
         const act = l.dataset.land;
-        if (act === 'theme') { onTheme && onTheme(); return; }
+        if (act === 'theme') { onTheme && onTheme(l.dataset.t); render(); return; }
         if (act === 'demo') { onDemo && onDemo(); return; }
         onAuth && onAuth(act);
         return;

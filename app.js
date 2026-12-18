@@ -985,7 +985,7 @@
         <div class="page-header"><div><h1>Settings</h1><p>Appearance, your saved data, and how this prototype works.</p></div></div>
         ${notifSettingsHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
-          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
+          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', '☀️ Light')}${themeBtn('dark', '🌙 Dark')}${themeBtn('black', '⚫ Black')}</div>`)}
         ${panel('database', 'Your data', 'Where your notices are kept.', `
           ${status}
           <p class="settings-text">DeadlineDeck stores everything in the browser’s localStorage for your account. That data belongs to this browser on this device only, and other accounts on this browser can't see it. It isn’t shared with classmates, other browsers or other devices.</p>
@@ -1169,21 +1169,27 @@
   // ===================================================================
   // Theme
   // ===================================================================
-  const savedTheme = () => { const t = readKey(THEME_KEY); return t === 'light' || t === 'dark' ? t : null; };
-  const currentTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  const VALID_THEMES = ['light', 'dark', 'black'];
+  const savedTheme = () => { const t = readKey(THEME_KEY); return VALID_THEMES.includes(t) ? t : null; };
+  const currentTheme = () => { const t = document.documentElement.dataset.theme; return VALID_THEMES.includes(t) ? t : 'light'; };
   function setTheme(theme, remember = true) {
-    document.documentElement.dataset.theme = theme;
-    if (remember) writeKey(THEME_KEY, theme);
+    const next = VALID_THEMES.includes(theme) ? theme : 'light';
+    document.documentElement.dataset.theme = next;
+    if (remember) writeKey(THEME_KEY, next);
     updateThemeButton();
     if (state.route === 'preferences') render();
   }
   function updateThemeButton() {
-    const dark = currentTheme() === 'dark';
+    const cur = currentTheme();
+    document.querySelectorAll('.theme-pills [data-action="set-theme"]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.value === cur));
+    });
+    const dark = cur !== 'light';
     document.querySelectorAll('[data-action="theme-toggle"]').forEach((b) => {
       if (b.classList.contains('theme-switch')) {
         b.setAttribute('aria-checked', String(dark));
-        b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-        b.title = dark ? 'Light theme' : 'Dark theme';
+        b.setAttribute('aria-label', 'Switch theme');
+        b.title = `Theme: ${cur}`;
         return;
       }
       b.innerHTML = icon(dark ? 'sun' : 'moon');
@@ -1877,7 +1883,11 @@
       case 'go-notif-settings': while (modals.length) closeTop({ restore: false }); location.hash = '#preferences'; setTimeout(() => { const el = document.getElementById('notif-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); break;
       case 'open-notifications': while (modals.length) closeTop({ restore: false }); location.hash = '#notifications'; break;
       case 'clear-filters': clearFilters(); break;
-      case 'theme-toggle': setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); break;
+      case 'theme-toggle': {
+        const idx = VALID_THEMES.indexOf(currentTheme());
+        setTheme(VALID_THEMES[(idx + 1) % VALID_THEMES.length]);
+        break;
+      }
       case 'set-theme': setTheme(value); break;
       case 'reset': resetData(); break;
       case 'sign-out': signOutNow(); break;
@@ -1973,7 +1983,7 @@
     setAppLocked(true, 'landing');
     DDLanding.mount(lr, {
       onAuth: (initialView) => mountAuthFn(initialView),
-      onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
+      onTheme: (t) => setTheme(t || VALID_THEMES[(VALID_THEMES.indexOf(currentTheme()) + 1) % VALID_THEMES.length]),
       onDemo: () => {
         previewDemoActive = true;
         if (location.hash !== '#dashboard') history.pushState(null, '', '#dashboard');
@@ -1988,6 +1998,7 @@
     setAppLocked(true, 'auth');
     CBAccount.mountLogin(authRoot(), {
       initialView: initialView || 'in',
+      onTheme: (t) => setTheme(t),
       onBack: () => { if (history.length > 1) history.back(); else showLanding((v) => showLogin(v, true), true); },
     });
   }
@@ -2199,6 +2210,7 @@
     CBAccount.mountLogin(authRoot(), {
       demo: true,
       initialView: initialView || 'in',
+      onTheme: (t) => setTheme(t),
       onBack: () => { if (history.length > 1) history.back(); else showLanding((v) => showDemoLogin(v, true), true); },
       onDemo: (u) => { setDemoUser(u); enterDemo(u); },
     });
@@ -2289,7 +2301,7 @@
         ${notifSettingsHTML()}
         ${gcalPanelHTML()}
         ${panel('contrast', 'Appearance', 'Choose how DeadlineDeck looks on this device.',
-          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div>`)}
+          `<div class="segmented" role="group" aria-label="Theme" style="align-self:flex-start">${themeBtn('light', '☀️ Light')}${themeBtn('dark', '🌙 Dark')}${themeBtn('black', '⚫ Black')}</div>`)}
         ${panel('user', 'Your account', 'Your notices are saved to your account, and only you can see them.', `
           <div class="user-card" style="margin:0"><span class="avatar" aria-hidden="true">${initialOf(p.name)}</span><div class="user-meta"><strong>${esc(p.name)}</strong><span>${esc(p.email)}</span></div>${account.admin ? '<span class="pill admin" style="margin-left:auto">Administrator</span>' : ''}</div>
           <p class="settings-text">Account ID: <code>${esc(account.user.uid)}</code></p>
@@ -2397,7 +2409,7 @@
         go: (r) => { location.hash = '#' + r; },
         openAddNotice: () => openForm(null),
         openNotice: (nid) => openDetails(nid),
-        toggleTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
+        toggleTheme: () => { const i = VALID_THEMES.indexOf(currentTheme()); setTheme(VALID_THEMES[(i + 1) % VALID_THEMES.length]); },
         toast,
         rerender: renderAll,
       });
