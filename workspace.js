@@ -948,9 +948,9 @@
         <div class="ws-head-row reveal-item">
           <div><h1 class="ws-h1">Notes &amp; Quick Capture</h1><p class="ws-sub">Create folders, upload files or entire folders from your computer, pin favorites, and toggle checklists.</p></div>
           <div class="ws-upload-row">
-            <label class="btn secondary sm ws-upload-btn" title="Upload note files (.txt, .md, .pdf, images…)">
+            <label class="btn secondary sm ws-upload-btn" title="Upload note files (PDF, images, docs, text…)">
               📄 Upload Files
-              <input type="file" id="ws-note-files" multiple hidden accept=".txt,.md,.markdown,.json,.csv,.html,.css,.js,.ts,.py,.java,.c,.cpp,.pdf,image/*">
+              <input type="file" id="ws-note-files" multiple hidden>
             </label>
             <label class="btn secondary sm ws-upload-btn" title="Upload an entire folder from your computer">
               📁 Upload Folder
@@ -1007,7 +1007,10 @@
               </div>
               <h3>${esc(n.title)}</h3>
               <div class="wn-body">${formatNoteInteractive(n)}</div>
-              ${n.file && n.file.dataUrl ? (n.file.isImage ? `<img class="wn-img-preview" src="${esc(n.file.dataUrl)}" alt="${esc(n.file.name)}">` : `<div class="wn-file-box"><span>📎 ${esc(n.file.name)}</span><a class="link-btn" href="${esc(n.file.dataUrl)}" download="${esc(n.file.name)}" target="_blank" rel="noopener noreferrer">Open / Download</a></div>`) : ''}
+              ${n.file && n.file.dataUrl ? (n.file.isImage
+                ? `<button type="button" class="wn-img-btn" data-ws="note-open-file" data-id="${esc(n.id)}" title="Click to open photo"><img class="wn-img-preview" src="${esc(n.file.dataUrl)}" alt="${esc(n.file.name)}"></button>
+                   <div class="wn-file-box"><span>🖼️ ${esc(n.file.name)}</span><button type="button" class="link-btn" data-ws="note-open-file" data-id="${esc(n.id)}">Open Photo</button></div>`
+                : `<div class="wn-file-box"><span>📎 ${esc(n.file.name)}</span><button type="button" class="btn secondary sm" data-ws="note-open-file" data-id="${esc(n.id)}">Open File</button></div>`) : ''}
             </article>`).join('') : '<div class="panel ws-empty-box">No notes in this folder yet. Create a note or upload files/folders from your computer!</div>'}
         </div>
       </div>`;
@@ -1544,7 +1547,7 @@
       if (act === 'quick-task') { ui.editingTaskId = '__new__'; ctx.go('tasks'); }
       else if (act === 'quick-notice') ctx.openAddNotice();
       else if (act === 'go-focus') ctx.go('focus');
-      else if (act === 'go-tool') { ui.toolTab = btn.dataset.t; ctx.go('tools'); }
+      else if (act === 'go-tool') { ui.toolTab = btn.dataset.t; ctx.go('tools/' + btn.dataset.t); }
       else if (act === 'dash-custom') { ui.dashCustomize = !ui.dashCustomize; ctx.rerender(); }
       else if (act === 'dash-reset') { ws.dashWidgets = DEFAULT_WIDGETS.map((w) => Object.assign({}, w)); saveWS(); ctx.rerender(); }
       else if (act === 'w-up' || act === 'w-down') {
@@ -1583,6 +1586,10 @@
         if (ui.noteFolder === fname) ui.noteFolder = 'all';
         saveWS(); ctx.toast(`Removed folder “${fname}”`); ctx.rerender();
       } else if (act === 'nfolder-sel') { ui.noteFolder = btn.dataset.f; ctx.rerender(); }
+      else if (act === 'note-open-file') {
+        const n = ws.notes.find((x) => x.id === btn.dataset.id);
+        if (n && n.file && n.file.dataUrl) openNoteFileModal(n);
+      }
       else if (act === 'note-new') { const nn = { id: uid(), _isNew: true, title: '', subject: 'General', folder: ui.noteFolder !== 'all' ? ui.noteFolder : 'General', color: 'cream', pinned: false, body: '', updatedAt: Date.now() }; ws.notes.unshift(nn); ui.editingNoteId = nn.id; saveWS(); ctx.rerender(); }
       else if (act === 'note-edit') { ui.editingNoteId = btn.dataset.id; ctx.rerender(); }
       else if (act === 'note-cancel') { ui.editingNoteId = null; ctx.rerender(); }
@@ -1637,7 +1644,7 @@
           }
         }
       }
-      else if (act === 'ttab') { ui.toolTab = btn.dataset.t; ctx.rerender(); }
+      else if (act === 'ttab') { ui.toolTab = btn.dataset.t; ctx.go('tools/' + btn.dataset.t); }
       else if (act === 'plan-toggle') {
         const b = ws.planner.find((x) => x.id === btn.dataset.id);
         if (b) {
@@ -1721,6 +1728,58 @@
     ctx.toast(`Uploaded ${added} note${added === 1 ? '' : 's'}${isFolderUpload ? ` into “${lastFolder}”` : ''}`);
     ctx.rerender();
   }
+
+  function dataUrlToBlobUrl(url) {
+    if (!url || !url.startsWith('data:')) return url;
+    try {
+      const [head, b64] = url.split(',');
+      const mime = (head.match(/data:([^;]+)/) || ['', 'application/octet-stream'])[1];
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: mime }));
+    } catch (e) { return url; }
+  }
+
+  function openNoteFileModal(note) {
+    const f = note.file;
+    const blobUrl = dataUrlToBlobUrl(f.dataUrl);
+    const isPdf = /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name || '');
+    const overlay = document.createElement('div');
+    overlay.className = 'ws-file-backdrop';
+    overlay.innerHTML = `
+      <div class="ws-file-modal morph-in" role="dialog" aria-label="${esc(f.name)}">
+        <div class="ws-file-head">
+          <div><strong>${esc(note.title || f.name)}</strong><small>${esc(f.name)}</small></div>
+          <div class="ws-focus-btns">
+            <a class="btn secondary sm" href="${esc(blobUrl)}" target="_blank" rel="noopener noreferrer">Open in New Tab ↗</a>
+            <a class="btn secondary sm" href="${esc(blobUrl)}" download="${esc(f.name)}">Download</a>
+            <button type="button" class="btn primary sm" data-fclose="1">Close</button>
+          </div>
+        </div>
+        <div class="ws-file-body">
+          ${f.isImage
+            ? `<img class="ws-file-img" src="${esc(blobUrl)}" alt="${esc(f.name)}">`
+            : isPdf
+              ? `<iframe class="ws-file-frame" src="${esc(blobUrl)}" title="${esc(f.name)}"></iframe>`
+              : `<div class="ws-file-fallback"><p>Preview isn’t built-in for <strong>${esc(f.name)}</strong>.</p><div class="ws-focus-btns"><a class="btn primary" href="${esc(blobUrl)}" target="_blank" rel="noopener noreferrer">Open in New Tab ↗</a><a class="btn secondary" href="${esc(blobUrl)}" download="${esc(f.name)}">Download File</a></div></div>`}
+        </div>
+      </div>`;
+    const close = () => {
+      if (blobUrl !== f.dataUrl && blobUrl.startsWith('blob:')) URL.revokeObjectURL(blobUrl);
+      overlay.remove();
+      document.removeEventListener('keydown', onEsc);
+    };
+    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    overlay.addEventListener('click', (e) => { if (e.target === overlay || e.target.closest('[data-fclose]')) close(); });
+    document.addEventListener('keydown', onEsc);
+    document.body.appendChild(overlay);
+  }
+
+  WS.setToolTab = function (tab) {
+    const valid = ['planner', 'timetable', 'exams', 'cgpa', 'flashcards', 'study', 'projects', 'resources'];
+    if (valid.includes(tab)) ui.toolTab = tab;
+  };
 
   WS.afterRender = function (viewEl, routeChanged = false) {
     if (!viewEl) return;

@@ -1126,15 +1126,38 @@
   // Routing
   // ===================================================================
   function routeFromHash() {
-    const h = decodeURIComponent(location.hash.replace(/^#/, ''));
-    if (Object.prototype.hasOwnProperty.call(ROUTE_ALIAS, h)) return ROUTE_ALIAS[h];
-    return Object.prototype.hasOwnProperty.call(ROUTES, h) ? h : 'notices';
+    const raw = decodeURIComponent(location.hash.replace(/^#/, ''));
+    const [base, sub] = raw.split('/');
+    if (base === 'tools' && sub && window.DDWorkspace && DDWorkspace.setToolTab) DDWorkspace.setToolTab(sub);
+    if (Object.prototype.hasOwnProperty.call(ROUTE_ALIAS, base)) return ROUTE_ALIAS[base];
+    return Object.prototype.hasOwnProperty.call(ROUTES, base) ? base : 'dashboard';
   }
   function go(route) {
     if (location.hash.replace(/^#/, '') === route) onRoute();
     else location.hash = route;
   }
   function onRoute() {
+    const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    // Handle Browser Back / Forward while on Landing <-> Login <-> Demo
+    if (els.app.inert) {
+      if (h === 'login' || h === 'signup') {
+        const v = h === 'signup' ? 'up' : 'in';
+        if (accountMode()) showLogin(v, false);
+        else showDemoLogin(v, false);
+      } else {
+        if (accountMode()) showLanding((v) => showLogin(v, true), false);
+        else showLanding((v) => showDemoLogin(v, true), false);
+      }
+      return;
+    }
+    // If user is in Demo Preview and presses Back all the way to #welcome or empty after landing
+    if (previewDemoActive && (h === 'welcome' || h === 'login' || h === 'signup')) {
+      previewDemoActive = false;
+      clearDemoUser();
+      if (h === 'login' || h === 'signup') showLogin(h === 'signup' ? 'up' : 'in', false);
+      else showLanding((v) => showLogin(v, true), false);
+      return;
+    }
     const prev = state.route;
     state.route = routeFromHash();
     const top = modals[modals.length - 1];
@@ -1943,20 +1966,30 @@
     if (!locked || mode !== 'auth') authRoot().innerHTML = ''; // don't leave typed emails or passwords in the page
     document.body.classList.toggle('has-modal', locked);
   }
-  function showLanding(mountAuthFn) {
+  function showLanding(mountAuthFn, pushHist = true) {
     const lr = landingRoot();
     if (!lr || !window.DDLanding) { mountAuthFn('in'); return; }
+    if (pushHist && location.hash !== '#welcome') history.pushState(null, '', '#welcome');
     setAppLocked(true, 'landing');
     DDLanding.mount(lr, {
       onAuth: (initialView) => mountAuthFn(initialView),
       onTheme: () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'),
-      onDemo: () => { previewDemoActive = true; enterDemo({ name: 'Student Demo', email: 'demo@deadlinedeck.local' }); },
+      onDemo: () => {
+        previewDemoActive = true;
+        if (location.hash !== '#dashboard') history.pushState(null, '', '#dashboard');
+        enterDemo({ name: 'Student Demo', email: 'demo@deadlinedeck.local' });
+      },
     });
   }
-  function showLogin(initialView) {
-    if (!initialView && window.DDLanding) { showLanding((v) => showLogin(v)); return; }
+  function showLogin(initialView, pushHist = true) {
+    if (!initialView && window.DDLanding) { showLanding((v) => showLogin(v, true), false); return; }
+    const targetHash = initialView === 'up' ? '#signup' : '#login';
+    if (pushHist && location.hash !== targetHash) history.pushState(null, '', targetHash);
     setAppLocked(true, 'auth');
-    CBAccount.mountLogin(authRoot(), { initialView: initialView || 'in', onBack: () => showLanding((v) => showLogin(v)) });
+    CBAccount.mountLogin(authRoot(), {
+      initialView: initialView || 'in',
+      onBack: () => { if (history.length > 1) history.back(); else showLanding((v) => showLogin(v, true), true); },
+    });
   }
   function showLoading(text) { setAppLocked(true, 'auth'); CBAccount.mountMessage(authRoot(), { tone: 'loading', title: text || 'Loading your dashboard…', text: '' }); }
   function showBlocked() {
@@ -2156,15 +2189,17 @@
     if (note) { note.innerHTML = ''; delete note.dataset.sig; }
   }
 
-  function showDemoLogin(initialView) {
+  function showDemoLogin(initialView, pushHist = true) {
     demo.user = null;
     wipeScreen();
-    if (!initialView && window.DDLanding) { showLanding((v) => showDemoLogin(v)); return; }
+    if (!initialView && window.DDLanding) { showLanding((v) => showDemoLogin(v, true), false); return; }
+    const targetHash = initialView === 'up' ? '#signup' : '#login';
+    if (pushHist && location.hash !== targetHash) history.pushState(null, '', targetHash);
     setAppLocked(true, 'auth');
     CBAccount.mountLogin(authRoot(), {
       demo: true,
       initialView: initialView || 'in',
-      onBack: () => showLanding((v) => showDemoLogin(v)),
+      onBack: () => { if (history.length > 1) history.back(); else showLanding((v) => showDemoLogin(v, true), true); },
       onDemo: (u) => { setDemoUser(u); enterDemo(u); },
     });
   }
@@ -2429,6 +2464,7 @@
       }
     });
     window.addEventListener('hashchange', onRoute);
+    window.addEventListener('popstate', onRoute);
     // Another tab changed the notices: reload them.
     window.addEventListener('storage', (e) => {
       if (!accountMode() && demo.user && e.key === storeKey()) {
