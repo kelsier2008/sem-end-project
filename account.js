@@ -70,6 +70,16 @@
   A.google = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
   A.reset = (email) => auth.sendPasswordResetEmail(email);
   A.signOut = () => auth.signOut();
+  A.resendVerification = () => (auth.currentUser ? auth.currentUser.sendEmailVerification() : Promise.reject(new Error('Not signed in')));
+  A.checkVerified = async () => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    if (auth.currentUser.emailVerified) {
+      try { await auth.currentUser.getIdToken(true); } catch (e) {}
+      return true;
+    }
+    return false;
+  };
 
   A.signUp = async function (name, email, password, phone) {
     pendingName = name;
@@ -476,6 +486,79 @@
     };
     root.onsubmit = submit;
     render();
+  };
+
+  // Email verification screen: blocks unverified email/password accounts until they confirm their email.
+  A.mountVerifyEmail = function (root, user, opts = {}) {
+    let cooldown = 0;
+    let cdTimer = null;
+    let pollTimer = null;
+    const stopTimers = () => { clearInterval(cdTimer); clearInterval(pollTimer); };
+
+    function render(msg = '', msgKind = '') {
+      root.innerHTML = `
+        <div class="auth-shell">
+          ${brandPanel()}
+          <main class="auth-main">
+            <div class="auth-card auth-animate">
+              <div class="auth-card-top">
+                <button type="button" class="link-btn auth-overview-back" data-ve="signout">← Use different email</button>
+                <div class="theme-pills sm" role="group" aria-label="Screen theme">
+                  <button type="button" data-ve="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme === 'light'}" title="Light">☀️</button>
+                  <button type="button" data-ve="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme === 'dark'}" title="Dark">🌙</button>
+                  <button type="button" data-ve="theme" data-t="black" aria-pressed="${document.documentElement.dataset.theme === 'black'}" title="Black">⚫</button>
+                </div>
+              </div>
+              <div class="auth-lock info" style="margin-bottom:12px">${icon('check', 26)}</div>
+              <h2 class="auth-title">Verify your email</h2>
+              <p class="auth-sub">We sent a verification email to <strong>${esc(user.email || '')}</strong>. Open your inbox (or spam folder) and click the link to confirm your email is real.</p>
+              <div class="auth-alert${msgKind === 'ok' ? ' ok' : ''}" id="ve-alert" role="alert"${msg ? '' : ' hidden'}>${esc(msg)}</div>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+                <button type="button" class="btn primary block mag-btn ripple" data-ve="check">I’ve verified my email → Continue</button>
+                <button type="button" class="btn secondary block" data-ve="resend"${cooldown > 0 ? ' disabled' : ''}>${cooldown > 0 ? `Resend email in ${cooldown}s` : 'Resend verification email'}</button>
+              </div>
+            </div>
+          </main>
+        </div>`;
+    }
+
+    root.onclick = async (e) => {
+      const b = e.target.closest('[data-ve]');
+      if (!b) return;
+      const act = b.dataset.ve;
+      if (act === 'theme' && opts.onTheme) { opts.onTheme(b.dataset.t); render(); return; }
+      if (act === 'signout') { stopTimers(); if (opts.onSignOut) opts.onSignOut(); return; }
+      if (act === 'check') {
+        b.disabled = true; b.textContent = 'Checking…';
+        try {
+          const ok = await A.checkVerified();
+          if (ok) { stopTimers(); if (opts.onVerified) opts.onVerified(); }
+          else render('Not verified yet — click the verification link in your email first, then try again.');
+        } catch (err) { render(friendly(err)); }
+      } else if (act === 'resend' && cooldown === 0) {
+        try {
+          await A.resendVerification();
+          cooldown = 30;
+          render('Verification email sent! Check your inbox and spam folder.', 'ok');
+          clearInterval(cdTimer);
+          cdTimer = setInterval(() => {
+            cooldown = Math.max(0, cooldown - 1);
+            const rb = root.querySelector('[data-ve="resend"]');
+            if (rb) { rb.disabled = cooldown > 0; rb.textContent = cooldown > 0 ? `Resend email in ${cooldown}s` : 'Resend verification email'; }
+            if (cooldown === 0) clearInterval(cdTimer);
+          }, 1000);
+        } catch (err) { render(friendly(err)); }
+      }
+    };
+    root.onsubmit = null;
+    render();
+    // Auto-check every 5s so clicking the link on another tab/phone unlocks automatically.
+    pollTimer = setInterval(async () => {
+      try {
+        if (!root.isConnected || root.hidden) { stopTimers(); return; }
+        if (await A.checkVerified()) { stopTimers(); if (opts.onVerified) opts.onVerified(); }
+      } catch (e) {}
+    }, 5000);
   };
 
   // A plain message card (loading, blocked, not allowed, offline).

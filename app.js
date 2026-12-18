@@ -2114,6 +2114,20 @@
     const gen = ++account.gen;
     teardownAccount();
     if (!user) { showLogin(); return; }
+    // Require real email verification for email/password accounts (Google sign-in is already verified).
+    if (!user.emailVerified) {
+      try { await user.reload(); } catch (e) {}
+      if (gen !== account.gen) return;
+      if (!user.emailVerified) {
+        setAppLocked(true, 'auth');
+        CBAccount.mountVerifyEmail(authRoot(), user, {
+          onVerified: () => onAuthChange(user),
+          onSignOut: signOutNow,
+          onTheme: (t) => setTheme(t),
+        });
+        return;
+      }
+    }
     showLoading();
     let profile;
     let admin;
