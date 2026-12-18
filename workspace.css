@@ -487,3 +487,116 @@
 .ws-file-img { max-width: 100%; max-height: 74vh; border-radius: 12px; object-fit: contain; }
 .ws-file-frame { width: 100%; height: 74vh; border: 0; border-radius: 10px; background: #fff; }
 .ws-file-fallback { text-align: center; padding: 40px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+/* ---------- 10. Pitch-Black AMOLED Theme + Unified Theme Pills + Redesigned Login ---------- */
+[data-theme='black'] {
+  --bg: #000000;
+  --side-bg: #060608;
+  --surface: #0c0c0f;
+  --card: #0c0c0f;
+  --card-line: #23232a;
+  --muted: #141418;
+  --muted-2: #1e1e24;
+  --border: #23232a;
+  --border-soft: #17171d;
+  --text: #f7f5ee;
+  --ink: #f7f5ee;
+  --text-2: #c9c5b8;
+  --ink-2: #c9c5b8;
+  --text-3: #8f8b7f;
+  --accent: #f1d77a;
+  --accent-hover: #f7e39c;
+  --butter: #231f0e;
+  --ochre: #e0b354;
+  --primary: #f1d77a;
+  --primary-hover: #f7e39c;
+  --on-primary: #11110e;
+  --dark: #f7f5ee;
+  --on-dark: #000000;
+  --brand: #f1d77a;
+  --brand-ink: #f7e39c;
+  --brand-soft: rgba(241, 215, 122, 0.14);
+  --teal: #5eb3ae;
+  --teal-soft: rgba(94, 179, 174, 0.14);
+  --teal-ink: #bce7e4;
+  --overlay: rgba(0, 0, 0, 0.78);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 56px -12px rgba(0, 0, 0, 0.92);
+  color-scheme: dark;
+}
+[data-theme='black'] .bg-mesh {
+  background:
+    radial-gradient(45% 40% at 18% 20%, rgba(241, 215, 122, 0.06), transparent 70%),
+    radial-gradient(42% 38% at 82% 22%, rgba(94, 179, 174, 0.08), transparent 70%),
+    radial-gradient(40% 42% at 62% 82%, rgba(241, 215, 122, 0.04), transparent 72%);
+}
+[data-theme='black'] .ws-note-card[data-ncolor] { background: #0c0c0f; border-color: #23232a; }
+[data-theme='black'] .ws-hero-banner { background: linear-gradient(135deg, #0c0c0f 0%, rgba(94, 179, 174, 0.14) 100%); }
+
+/* Keep alive animated background visible behind Landing & Login screens */
+.landing-root, .auth-root { background: transparent !important; }
+
+/* 3-Mode Theme Pills (Light / Dark / Black) */
+.theme-pills {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+  border-radius: 999px; background: var(--muted); border: 1px solid var(--border);
+}
+.theme-pills button {
+  border: 0; background: transparent; color: var(--text-2); cursor: pointer;
+  padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  transition: background-color 0.18s, color 0.18s, transform 0.16s;
+}
+.theme-pills.sm button { padding: 4px 8px; font-size: 12px; }
+.theme-pills button:hover { color: var(--text); }
+.theme-pills button[aria-pressed='true'] {
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+
+/* Redesigned Cozy Editorial Login / Sign-up Screen */
+.auth-shell {
+  max-width: 1080px; margin: 0 auto; min-height: 100vh; padding: 28px 20px;
+  display: grid !important; grid-template-columns: 1.05fr 0.95fr !important; gap: 28px; align-items: center;
+  background: transparent !important;
+}
+.auth-brand.auth-brand-rich {
+  border-radius: 26px; padding: 36px 34px; border: 1px solid var(--border);
+  background: linear-gradient(155deg, var(--surface) 0%, var(--butter) 52%, var(--teal-soft) 100%) !important;
+  color: var(--text) !important; box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; gap: 16px; min-height: 520px; justify-content: center;
+}
+[data-theme='dark'] .auth-brand.auth-brand-rich {
+  background: linear-gradient(155deg, #24231d 0%, #2a2719 55%, rgba(45, 106, 103, 0.28) 100%) !important;
+}
+[data-theme='black'] .auth-brand.auth-brand-rich {
+  background: linear-gradient(155deg, #0b0b0e 0%, #16140b 55%, rgba(94, 179, 174, 0.16) 100%) !important;
+}
+.auth-brand-rich .auth-logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 24px; color: var(--text); }
+.auth-brand-rich .auth-logo svg { width: 34px; height: 34px; }
+.auth-brand-rich h1 { font-family: var(--serif); font-size: clamp(30px, 3.6vw, 44px); line-height: 1.08; margin: 0; }
+.auth-brand-rich h1 em { font-style: italic; color: var(--teal); }
+.auth-brand-rich p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-2); }
+.auth-preview-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.auth-preview-pills span {
+  padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+}
+.auth-mini-desk {
+  margin-top: 8px; padding: 14px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;
+}
+.amd-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.amd-row strong { flex: 1; }
+.amd-row small { color: var(--text-3); font-size: 11.5px; }
+.amd-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ochre); flex-shrink: 0; }
+.amd-dot.is-teal { background: var(--teal); }
+.auth-main { padding: 0 !important; }
+.auth-card {
+  background: var(--surface) !important; border: 1px solid var(--border) !important;
+  border-radius: 24px !important; padding: 28px 28px 30px !important; box-shadow: var(--shadow-lg) !important;
+}
+.auth-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.auth-overview-back { margin: 0 !important; }
+@media (max-width: 900px) {
+  .auth-shell { grid-template-columns: 1fr !important; padding: 18px 14px; }
+  .auth-brand.auth-brand-rich { min-height: auto; padding: 24px 20px; }
+}

@@ -205,17 +205,27 @@
   const isQuiet = (e) => e && /popup-closed-by-user|cancelled-popup-request/.test(e.code || '');
   A.friendlyError = friendly;
 
+  const LOGO_CAL = '<svg class="logo-cal" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="7" fill="#fff8ea" stroke="#292b27" stroke-width="2.6"/><path d="M5 19h38" stroke="#292b27" stroke-width="2.6"/><path d="M15 4v9M33 4v9" stroke="#292b27" stroke-width="2.8" stroke-linecap="round"/><g fill="#e2a032"><rect x="12" y="24" width="6" height="5" rx="1.2"/><rect x="21" y="24" width="6" height="5" rx="1.2"/><rect x="30" y="24" width="6" height="5" rx="1.2"/><rect x="12" y="33" width="6" height="5" rx="1.2"/><rect x="21" y="33" width="6" height="5" rx="1.2"/></g></svg>';
+
   function brandPanel() {
     return `
-      <aside class="auth-brand">
-        <div class="auth-logo"><span class="logo-mark">${icon('pin')}</span><span>DeadlineDeck</span></div>
-        <h1>Stay updated.<br>Never miss a deadline.</h1>
-        <p>Every class announcement and deadline, in one place.</p>
-        <ul>
-          <li>${icon('bell')}<span>Write your own notices. They stay private to you.</span></li>
-          <li>${icon('star')}<span>Give each one a category and a priority.</span></li>
-          <li>${icon('cal')}<span>Get a reminder before it’s due.</span></li>
-        </ul>
+      <aside class="auth-brand auth-brand-rich">
+        <div class="auth-logo">${LOGO_CAL}<span>DeadlineDeck</span></div>
+        <span class="land-eyebrow">All-in-One Student Workspace</span>
+        <h1>Stay calm.<br>Never miss a <em>deadline</em>.</h1>
+        <p>Your private desk for tasks, deadlines, Pomodoro focus, lo-fi soundscapes, subject notes, habits, and campus notices.</p>
+        <div class="auth-preview-pills">
+          <span>📋 Kanban &amp; Tasks</span>
+          <span>⏱ Focus Timer</span>
+          <span>🎧 Lo-Fi Mixer</span>
+          <span>🗒️ Notes &amp; Folders</span>
+          <span>🔥 Habit Streaks</span>
+          <span>🎓 CGPA &amp; Timetable</span>
+        </div>
+        <div class="auth-mini-desk">
+          <div class="amd-row"><span class="amd-dot"></span><strong>DBMS Lab Submission</strong><small>Due Today · 5:00 PM</small></div>
+          <div class="amd-row"><span class="amd-dot is-teal"></span><strong>25m Deep Focus + Soft Rain</strong><small>Ready to start</small></div>
+        </div>
       </aside>`;
   }
 
@@ -317,7 +327,14 @@
           ${brandPanel()}
           <main class="auth-main">
             <div class="auth-card auth-animate">
-              ${opts.onBack ? '<button type="button" class="link-btn auth-overview-back" data-auth="overview">← Back to overview</button>' : ''}
+              <div class="auth-card-top">
+                ${opts.onBack ? '<button type="button" class="link-btn auth-overview-back" data-auth="overview">← Back</button>' : '<span></span>'}
+                <div class="theme-pills sm" role="group" aria-label="Screen theme">
+                  <button type="button" data-auth="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme === 'light'}" title="Light">☀️</button>
+                  <button type="button" data-auth="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme === 'dark'}" title="Dark">🌙</button>
+                  <button type="button" data-auth="theme" data-t="black" aria-pressed="${document.documentElement.dataset.theme === 'black'}" title="Black">⚫</button>
+                </div>
+              </div>
               <div class="auth-tabs" role="tablist" aria-label="Account">
                 <button type="button" role="tab" data-auth="view" data-view="in" aria-selected="${view !== 'up'}">Sign in</button>
                 <button type="button" role="tab" data-auth="view" data-view="up" aria-selected="${view === 'up'}">Create account</button>
@@ -425,6 +442,7 @@
       if (!t || busy) return;
       const act = t.dataset.auth;
       if (act === 'overview' && opts.onBack) { opts.onBack(); }
+      else if (act === 'theme' && opts.onTheme) { opts.onTheme(t.dataset.t); render(); }
       else if (act === 'view') { view = t.dataset.view; render(); }
       else if (act === 'toggle-pw') {
         const input = root.querySelector('#' + t.dataset.target);
